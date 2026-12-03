@@ -71,7 +71,9 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
       return hpRateOffered ? null : result.fixedCharge + (1 - config.fixedShare) * config.startRate * config.kwhAfter
     }
     if (home.group === 'hpRate') return reference.bills.hpDefault
-    return before ? before.bills.fossil : destination
+    if (before) return before.bills.fossil
+    // Nothing is pulling fossil bills down until a heat pump home is on the default rate.
+    return result.counts.hpDefault > 0 ? destination : null
   }
 
   const groups = (['hpDefault', 'fossil', 'hpRate'] as Group[])

@@ -1,0 +1,406 @@
+@font-face {
+  font-family: 'GT Planar';
+  src: url('https://switchbox-data.github.io/reports/fonts/gt_planar/GT-Planar-Regular.otf') format('opentype');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'GT Planar';
+  src: url('https://switchbox-data.github.io/reports/fonts/gt_planar/GT-Planar-Bold.otf') format('opentype');
+  font-weight: 700;
+}
+@font-face {
+  font-family: 'GT Planar';
+  src: url('https://switchbox-data.github.io/reports/fonts/gt_planar/GT-Planar-Black.otf') format('opentype');
+  font-weight: 900;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('https://switchbox-data.github.io/reports/fonts/ibm_plex_sans/IBMPlexSans-Regular.otf') format('opentype');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('https://switchbox-data.github.io/reports/fonts/ibm_plex_sans/IBMPlexSans-Bold.otf') format('opentype');
+  font-weight: 700;
+}
+
+:root {
+  --midnight: #023047;
+  --midnight-text: #0b6082;
+  --carrot: #fc9706;
+  --sky: #68bed8;
+  --band: #e8f5f9;
+  --over: #b71c1c;
+  --under: #ffc729;
+  --text: #333333;
+  --muted: #8a8b8f;
+  --rule: #d8d8d8;
+  --heading: 'GT Planar', system-ui, sans-serif;
+  --data: 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: white;
+  color: var(--text);
+  font-family: var(--heading);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  height: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 28px 40px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(20px, 2.1vw, 30px);
+  line-height: 1.25;
+  font-weight: 700;
+  color: black;
+  min-height: 3.75em; /* room for three lines, so the chart never shifts */
+  max-width: 34em;
+  text-wrap: balance;
+}
+
+/* Equations */
+.equations {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+}
+.equation-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 140px; /* room for both rates, so the chart never shifts */
+}
+.equation {
+  display: grid;
+  grid-template-columns: 150px 180px 20px 220px 20px 110px auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 6px 14px 6px 12px;
+  border-left: 5px solid var(--midnight);
+}
+.equation.hp {
+  border-left-color: var(--sky);
+  background: var(--band);
+  border-radius: 0 6px 6px 0;
+}
+.equation.empty .term-value {
+  color: var(--muted);
+}
+.equation-name {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+  color: black;
+}
+.term-value {
+  font-family: var(--data);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: black;
+  white-space: nowrap;
+}
+.term.big .term-value {
+  font-size: 30px;
+  font-weight: 700;
+}
+.term-label,
+.equation-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.equation-note {
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+  font-family: var(--data);
+}
+.operator {
+  font-family: var(--data);
+  font-size: 22px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.sparkline {
+  margin: 0;
+  width: 190px;
+  flex: none;
+}
+.sparkline figcaption {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* Chart */
+.chart {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.chart text {
+  font-family: var(--data);
+  fill: var(--text);
+}
+.chart .row-title {
+  font-family: var(--heading);
+  font-weight: 700;
+  font-size: 14px;
+  fill: black;
+}
+.chart .row-sub {
+  font-family: var(--heading);
+  font-size: 12px;
+  fill: var(--muted);
+}
+.chart .tick {
+  font-size: 11px;
+  fill: #4d4d4d;
+}
+.chart .tick.strong {
+  font-weight: 700;
+  fill: black;
+}
+.chart .rate-label {
+  font-family: var(--heading);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.chart .rate-value {
+  font-family: var(--data);
+}
+.chart .bill-label {
+  font-size: 15px;
+  font-weight: 700;
+  fill: black;
+}
+.chart .delta-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Footer */
+footer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 12px;
+  color: #4d4d4d;
+  padding-left: 176px;
+}
+.legend .break {
+  flex-basis: 100%;
+  height: 0;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 11px;
+  height: 11px;
+  display: inline-block;
+}
+.swatch.under {
+  background: rgba(91, 180, 229, 0.16);
+  border: 1px dashed #5bb4e5;
+}
+.swatch.enrolled {
+  height: 3px;
+  width: 16px;
+  background: var(--midnight);
+}
+.chart .bill-glyph {
+  font-size: 13px;
+  font-weight: 700;
+  fill: white;
+}
+.dash {
+  width: 18px;
+  border-top: 2px dashed var(--midnight);
+  display: inline-block;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-top: 14px;
+  border-top: 3px solid black;
+  font-size: 15px;
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+.slider input {
+  flex: 1;
+  max-width: 420px;
+  accent-color: var(--midnight);
+}
+.slider-value strong {
+  font-family: var(--data);
+  font-size: 20px;
+  color: black;
+  display: inline-block;
+  min-width: 2.6em;
+  text-align: right;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+}
+.switch .track {
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: #c9cacd;
+  position: relative;
+  transition: background 150ms;
+}
+.switch .track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 150ms;
+}
+.switch input:checked + .track {
+  background: var(--sky);
+}
+.switch input:checked + .track::after {
+  transform: translateX(18px);
+}
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--midnight);
+  outline-offset: 2px;
+}
+.switch em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 7px 14px;
+  white-space: nowrap;
+}
+button.primary {
+  background: var(--midnight);
+  color: white;
+  border: 1px solid var(--midnight);
+}
+button.ghost {
+  background: white;
+  color: var(--midnight);
+  border: 1px solid var(--midnight);
+}
+button.quiet {
+  border-color: transparent;
+  color: var(--muted);
+}
+button.icon {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--midnight);
+  background: white;
+  color: var(--midnight);
+  font-size: 13px;
+}
+
+/* Assumptions drawer */
+.settings {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  background: white;
+  border-left: 3px solid black;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: -12px 0 30px rgba(0, 0, 0, 0.08);
+  overflow-y: auto;
+}
+.settings-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.settings h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.settings input {
+  font-family: var(--data);
+  font-size: 16px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.settings .keys {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: auto 0 0;
+}

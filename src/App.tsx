@@ -1,0 +1,324 @@
+import { useEffect, useState } from 'react'
+import { ResponsiveHouseholds } from './components/Households'
+import { RateEquation } from './components/RateEquation'
+import { Sparkline } from './components/Sparkline'
+import { compute, DEFAULT_CONFIG, INITIAL_STATE, type Config, type Result, type State } from './model'
+import { big, cents, dollars, kwh, percent } from './format'
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.5
+
+function headline(config: Config, state: State, r: Result, before: Result | null): string {
+  const { fossil, hpDefault, hpRate } = r.counts
+  const fair = dollars(r.fairShare)
+  const adopted = hpDefault + hpRate
+  const offered = state.hpRateAt !== null
+
+  if (adopted === 0) {
+    return offered
+      ? `A heat pump rate is on offer. Every home still uses ${kwh(config.kwhBefore)} kWh and pays ${fair} a year.`
+      : `No heat pumps yet. Every home uses ${kwh(config.kwhBefore)} kWh and pays ${fair} a year for delivery.`
+  }
+
+  if (before && before.counts.hpDefault > 0 && r.defaultClass.rate !== null && before.defaultClass.rate !== null) {
+    const relief = dollars(before.bills.hpDefault - r.bills.hpRate)
+    if (fossil === 0) return `Existing heat pump homes stop overpaying by ${relief} a year.`
+    return `Existing heat pump homes stop overpaying by ${relief}. Their kWh leave the default rate, so it returns to ${cents(r.defaultClass.rate)} and fossil-heated homes pay ${dollars(r.bills.fossil)} again.`
+  }
+
+  const worst = hpDefault > 0 ? r.bills.hpDefault : r.bills.hpRate
+  const over = worst - r.fairShare
+  const under = r.fairShare - r.bills.fossil
+
+  if (fossil === 0) {
+    if (near(over, 0)) {
+      const rate = hpDefault > 0 ? r.defaultClass.rate : r.hpClass.rate
+      return `Every home has a heat pump. At ${cents(rate ?? 0)}, everyone pays ${fair} a year, the same as before.`
+    }
+    return `Every home has a heat pump. Homes still on the default rate overpay by ${dollars(over)} a year.`
+  }
+
+  if (near(over, 0) && near(under, 0)) {
+    return offered
+      ? `Heat pump homes are on a rate built for their usage. Every home still pays ${fair} a year.`
+      : `Every home pays ${fair} a year.`
+  }
+
+  if (offered && hpDefault > 0 && hpRate > 0 && near(r.bills.hpRate, r.fairShare)) {
+    return `New heat pump homes pay their fair share. Those already on the default rate still overpay by ${dollars(over)} each, and fossil-heated homes underpay by ${dollars(under)}.`
+  }
+
+  return `Heat pump homes pay ${dollars(over)} more than their fair share. Their kWh lower the rate, so fossil-heated homes pay ${dollars(under)} less than theirs.`
+}
+
+// Optional starting scene, e.g. ?adopted=8&offered=4&enrolled=1
+function stateFromUrl(): State {
+  const params = new URLSearchParams(window.location.search)
+  const count = (name: string) => {
+    const raw = params.get(name)
+    const value = raw === null ? NaN : Number(raw)
+    return Number.isInteger(value) && value >= 0 && value <= DEFAULT_CONFIG.homes ? value : null
+  }
+  const hpRateAt = count('offered')
+  return {
+    adopted: count('adopted') ?? 0,
+    hpRateAt,
+    enrolledExisting: hpRateAt !== null && params.get('enrolled') === '1',
+  }
+}
+
+export default function App() {
+  const [storedConfig, setConfig] = useState<Config>(DEFAULT_CONFIG)
+  // Fill in any assumption missing from state kept across a hot reload.
+  const config: Config = { ...DEFAULT_CONFIG, ...storedConfig }
+  const [state, setState] = useState<State>(stateFromUrl)
+  const [playing, setPlaying] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const N = config.homes
+  const result = compute(config, state)
+  const offered = state.hpRateAt !== null
+  const enrolled = offered && state.enrolledExisting
+  const before = enrolled ? compute(config, { ...state, enrolledExisting: false }) : null
+  const canEnroll = offered && result.existing > 0
+
+  const setAdopted = (adopted: number) => setState((s) => ({ ...s, adopted: Math.max(0, Math.min(N, adopted)) }))
+  const toggleHpRate = () =>
+    setState((s) =>
+      s.hpRateAt === null ? { ...s, hpRateAt: s.adopted } : { ...s, hpRateAt: null, enrolledExisting: false },
+    )
+  const toggleEnroll = () => setState((s) => (s.hpRateAt === null ? s : { ...s, enrolledExisting: !s.enrolledExisting }))
+  const reset = () => {
+    setPlaying(false)
+    setState(INITIAL_STATE)
+  }
+
+  // Playback stops by itself once every home has a heat pump.
+  const isPlaying = playing && state.adopted < N
+
+  useEffect(() => {
+    if (!isPlaying) return
+    const timer = setInterval(() => {
+      setState((s) => (s.adopted >= N ? s : { ...s, adopted: s.adopted + 1 }))
+    }, 900)
+    return () => clearInterval(timer)
+  }, [isPlaying, N])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement
+      if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'arrowright') setState((s) => ({ ...s, adopted: Math.min(N, s.adopted + 1) }))
+      else if (key === 'arrowleft') setState((s) => ({ ...s, adopted: Math.max(0, s.adopted - 1) }))
+      else if (key === ' ') setPlaying(!isPlaying)
+      else if (key === 'h') toggleHpRate()
+      else if (key === 'e') toggleEnroll()
+      else if (key === 'r') reset()
+      else if (key === ',') setSettingsOpen((open) => !open)
+      else if (key === 'escape') setSettingsOpen(false)
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [N, isPlaying])
+
+  const scale = config.customers / N
+  const revenueReference = result.revenueRequirement * scale
+  const kwhReference = N * config.kwhBefore * scale
+  const revenueLabel = config.fixedShare > 0 ? 'to collect per kWh, after fixed charges' : 'revenue requirement'
+  const defaultRate = result.defaultClass.rate
+  const defaultNote =
+    before && before.defaultClass.rate !== null && defaultRate !== null ? (
+      <>
+        before auto-enrollment
+        <br />
+        {big(before.defaultClass.kwh * scale, kwhReference)} kWh at {cents(before.defaultClass.rate)}
+      </>
+    ) : defaultRate !== null && Math.abs(defaultRate - config.startRate) > 1e-6 ? (
+      <>
+        started at
+        <br />
+        {cents(config.startRate)}
+      </>
+    ) : undefined
+
+  const headed =
+    result.counts.fossil > 0 && result.counts.hpDefault > 0 ? '; fossil bill once everyone has a heat pump' : ''
+  const ghostLegend = enrolled
+    ? 'bill before auto-enrollment'
+    : offered
+      ? `heat pump bill if on the default rate${headed}`
+      : `heat pump bill at the starting ${cents(config.startRate)}${headed}`
+
+  return (
+    <div className="page">
+      <header>
+        <h1>{headline(config, state, result, before)}</h1>
+      </header>
+
+      <section className="equations">
+        <div className="equation-stack">
+          <RateEquation
+            name="Default rate"
+            tone="default"
+            rateClass={result.defaultClass}
+            revenueLabel={revenueLabel}
+            scale={scale}
+            revenueReference={revenueReference}
+            kwhReference={kwhReference}
+            note={defaultNote}
+          />
+          {offered && (
+            <RateEquation
+              name="Heat pump rate"
+              tone="hp"
+              rateClass={result.hpClass}
+              revenueLabel={revenueLabel}
+              scale={scale}
+              revenueReference={revenueReference}
+              kwhReference={kwhReference}
+            />
+          )}
+        </div>
+        <Sparkline config={config} state={state} />
+      </section>
+
+      <main className="chart">
+        <ResponsiveHouseholds config={config} state={state} result={result} before={before} />
+      </main>
+
+      <footer>
+        <div className="legend">
+          <span>
+            <i className="swatch" style={{ background: 'rgba(255, 200, 44, 0.45)' }} /> electricity before heat pump
+          </span>
+          <span>
+            <i className="swatch" style={{ background: '#ffc82c' }} /> added by heat pump
+          </span>
+          <span>
+            <i className="swatch" style={{ background: '#5bb4e5' }} /> delivery bill
+          </span>
+          <span>
+            <i className="swatch" style={{ background: '#f37053' }} /> paid above fair share
+          </span>
+          <span>
+            <i className="swatch under" /> paid below fair share
+          </span>
+          <span className="break" />
+          <span>
+            <i className="dash" /> {ghostLegend}
+          </span>
+          {enrolled && (
+            <span>
+              <i className="swatch enrolled" /> auto-enrolled existing home
+            </span>
+          )}
+        </div>
+
+        <div className="controls">
+          <button className="icon" onClick={() => setPlaying(!isPlaying)} aria-label={isPlaying ? 'Pause' : 'Play'}>
+            {isPlaying ? '❚❚' : '▶'}
+          </button>
+          <label className="slider">
+            <input
+              type="range"
+              min={0}
+              max={N}
+              step={1}
+              value={state.adopted}
+              onChange={(event) => setAdopted(Number(event.target.value))}
+            />
+            <span className="slider-value">
+              <strong>{percent(state.adopted / N)}</strong> of homes have heat pumps
+            </span>
+          </label>
+
+          <label className="switch">
+            <input type="checkbox" checked={offered} onChange={toggleHpRate} />
+            <span className="track" />
+            <span>
+              Offer a heat pump rate
+              {offered && <em> from {percent((state.hpRateAt ?? 0) / N)} adoption</em>}
+            </span>
+          </label>
+
+          {canEnroll && (
+            <button className={enrolled ? 'ghost' : 'primary'} onClick={toggleEnroll}>
+              {enrolled ? 'Undo auto-enrollment' : 'Auto-enroll existing heat pump customers'}
+            </button>
+          )}
+          <button className="ghost quiet" onClick={reset}>
+            Reset
+          </button>
+        </div>
+      </footer>
+
+      {settingsOpen && <Settings config={config} onChange={setConfig} onClose={() => setSettingsOpen(false)} onState={setState} />}
+    </div>
+  )
+}
+
+type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number }
+
+const FIELDS: Field[] = [
+  { key: 'homes', label: 'Homes shown', scale: 1, min: 2, max: 40, step: 1 },
+  { key: 'customers', label: 'Residential customers', scale: 1, min: 1, max: 20000000, step: 50000 },
+  { key: 'kwhBefore', label: 'kWh a year before heat pump', scale: 1, min: 1000, max: 30000, step: 500 },
+  { key: 'kwhAfter', label: 'kWh a year with heat pump', scale: 1, min: 1000, max: 40000, step: 500 },
+  { key: 'startRate', label: 'Starting delivery rate (¢/kWh)', scale: 100, min: 1, max: 50, step: 0.5 },
+  { key: 'fixedShare', label: 'Revenue collected through fixed charge (%)', scale: 100, min: 0, max: 100, step: 5 },
+  { key: 'overpaymentRemoved', label: 'Overpayment removed by heat pump rate (%)', scale: 100, min: 0, max: 100, step: 5 },
+]
+
+const Settings = ({
+  config,
+  onChange,
+  onClose,
+  onState,
+}: {
+  config: Config
+  onChange: (config: Config) => void
+  onClose: () => void
+  onState: (state: State) => void
+}) => (
+  <aside className="settings">
+    <div className="settings-head">
+      <h2>Assumptions</h2>
+      <button className="ghost quiet" onClick={onClose}>
+        Close
+      </button>
+    </div>
+    {FIELDS.map((field) => (
+      <label key={field.key}>
+        <span>{field.label}</span>
+        <input
+          type="number"
+          min={field.min}
+          max={field.max}
+          step={field.step}
+          value={+(config[field.key] * field.scale).toFixed(4)}
+          onChange={(event) => {
+            const raw = Number(event.target.value)
+            if (!Number.isFinite(raw) || raw < field.min || raw > field.max) return
+            const next = { ...config, [field.key]: raw / field.scale }
+            if (next.kwhAfter < next.kwhBefore) return
+            if (field.key === 'homes') onState(INITIAL_STATE)
+            onChange(next)
+          }}
+        />
+      </label>
+    ))}
+    <button
+      className="ghost"
+      onClick={() => {
+        onState(INITIAL_STATE)
+        onChange(DEFAULT_CONFIG)
+      }}
+    >
+      Restore defaults
+    </button>
+    <p className="keys">← → adoption · space play · H heat pump rate · E auto-enroll · R reset · , assumptions</p>
+  </aside>
+)

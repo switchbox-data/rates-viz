@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 105.71 96">
+  <defs>
+    <style>
+      .cls-1, .cls-2, .cls-3, .cls-4, .cls-5, .cls-6 {
+        fill: none;
+      }
+
+      .cls-7 {
+        fill: #d7cfcd;
+      }
+
+      .cls-2 {
+        stroke: #e2dddb;
+        stroke-width: 1.86px;
+      }
+
+      .cls-2, .cls-3, .cls-4, .cls-5, .cls-6 {
+        stroke-miterlimit: 10;
+      }
+
+      .cls-2, .cls-6 {
+        stroke-linecap: round;
+      }
+
+      .cls-8 {
+        fill: #ece9e7;
+      }
+
+      .cls-3 {
+        stroke: #00c0f3;
+      }
+
+      .cls-3, .cls-4 {
+        stroke-width: 2px;
+      }
+
+      .cls-9, .cls-10 {
+        fill: #e2dddb;
+      }
+
+      .cls-11 {
+        fill: #bcbec0;
+      }
+
+      .cls-11, .cls-12, .cls-10 {
+        mix-blend-mode: multiply;
+      }
+
+      .cls-12 {
+        fill: #e6e7e8;
+      }
+
+      .cls-13 {
+        fill: #d9d2d0;
+      }
+
+      .cls-14 {
+        fill: #d4d8a7;
+      }
+
+      .cls-15 {
+        fill: #b8c26f;
+      }
+
+      .cls-16 {
+        fill: #f1f2f2;
+      }
+
+      .cls-17 {
+        fill: #fcb53b;
+      }
+
+      .cls-18 {
+        fill: #fff;
+      }
+
+      .cls-19 {
+        fill: #808285;
+      }
+
+      .cls-4 {
+        stroke: #ef4130;
+      }
+
+      .cls-5 {
+        stroke: #d9d2d0;
+      }
+
+      .cls-20 {
+        fill: #efecea;
+      }
+
+      .cls-21 {
+        fill: #00c0f3;
+      }
+
+      .cls-22 {
+        fill: #ef4130;
+      }
+
+      .cls-6 {
+        stroke: #e7b629;
+        stroke-width: 1.62px;
+      }
+
+      .cls-23 {
+        fill: #e5e0de;
+      }
+
+      .cls-24 {
+        fill: #ffc82c;
+      }
+
+      .cls-25 {
+        fill: #9ddcf9;
+      }
+    </style>
+    <symbol id="House_HP" data-name="House HP" viewBox="0 0 105.71 96">
+      <g>
+        <polygon class="cls-15" points="62.35 0 31.18 0 0 36 0 72 41.57 96 103.92 60 103.92 24 62.35 0"/>
+        <polygon class="cls-10" points="103.92 60 41.57 96 41.57 60 72.75 24 103.92 24 103.92 60"/>
+        <polygon class="cls-11" points="34.67 92 24.27 86 24.27 62 34.67 68 34.67 92"/>
+        <polygon class="cls-11" points="6.95 68 17.35 74 17.35 58 6.95 52 6.95 68"/>
+        <polygon class="cls-14" points="31.18 0 0 36 41.57 60 72.75 24 31.18 0"/>
+        <g>
+          <use width="27.71" height="44.24" transform="translate(57.17 46.77)" xlink:href="#New_Symbol_11"/>
+          <use width="27.71" height="40" transform="translate(77.99 39)" xlink:href="#New_Symbol_3"/>
+        </g>
+      </g>
+    </symbol>
+    <symbol id="ISO_Utility_Pole" data-name="ISO Utility Pole" viewBox="0 0 12.25 75.18">
+      <g>
+        <line class="cls-2" x1="11.32" y1="4.06" x2="7.96" y2="6"/>
+        <path class="cls-9" d="M8.72,74.56c-1.43.83-3.76.83-5.2,0s-1.43-2.17,0-3,3.76-.83,5.2,0,1.43,2.17,0,3Z"/>
+        <line class="cls-2" x1="11.32" y1="10.06" x2="7.96" y2="12"/>
+        <g>
+          <path class="cls-8" d="M7.43,73.81c-.72.41-1.88.41-2.6,0s-.72-1.09,0-1.5,1.88-.41,2.6,0,.72,1.09,0,1.5Z"/>
+          <rect class="cls-8" x="4.29" y="1.06" width="3.67" height="72"/>
+        </g>
+        <path class="cls-9" d="M7.43,1.81c-.72.41-1.88.41-2.6,0s-.72-1.09,0-1.5,1.88-.41,2.6,0,.72,1.09,0,1.5Z"/>
+        <line class="cls-2" x1="4.83" y1="13.81" x2=".93" y2="16.06"/>
+        <line class="cls-2" x1="4.83" y1="7.81" x2=".93" y2="10.06"/>
+      </g>
+    </symbol>
+    <symbol id="ISO_Utility_Pole_2" data-name="ISO Utility Pole 2" viewBox="0 0 16.3 75.18">
+      <g>
+        <use width="12.25" height="75.18" xlink:href="#ISO_Utility_Pole"/>
+        <line class="cls-2" x1="7.43" y1="22.81" x2="11.32" y2="25.06"/>
+        <line class="cls-2" x1="7.43" y1="28.81" x2="11.32" y2="31.06"/>
+        <g>
+          <path class="cls-7" d="M15.22,36.31c-1.43.83-3.76.83-5.2,0-1.43-.83-1.43-2.17,0-3,1.43-.83,3.76-.83,5.2,0,1.43.83,1.43,2.17,0,3Z"/>
+          <rect class="cls-7" x="8.95" y="22.81" width="7.35" height="12"/>
+        </g>
+        <path class="cls-18" d="M15.22,24.31c-1.43.83-3.76.83-5.2,0-1.43-.83-1.43-2.17,0-3,1.43-.83,3.76-.83,5.2,0,1.43.83,1.43,2.17,0,3Z"/>
+        <path class="cls-7" d="M11.32,23.56c.72.41,1.88.41,2.6,0s.72-1.09,0-1.5-1.88-.41-2.6,0-.72,1.09,0,1.5Z"/>
+      </g>
+    </symbol>
+    <symbol id="New_Symbol_10" data-name="New Symbol 10" viewBox="0 0 27.71 44.24">
+      <g>
+        <g>
+          <polygon class="cls-13" points="20.78 28.24 0 40.24 0 16.24 20.78 4.24 20.78 28.24"/>
+          <g>
+            <polygon class="cls-13" points="27.71 32.24 6.93 44.24 6.93 20.24 27.71 8.24 27.71 32.24"/>
+            <g>
+              <path class="cls-16" d="M25.98,21.24c0,5.52-3.88,12.24-8.66,15-4.78,2.76-8.66.52-8.66-5s3.88-12.24,8.66-15c4.78-2.76,8.66-.52,8.66,5Z"/>
+              <path class="cls-25" d="M19.98,24.7c0,1.7-1.19,3.77-2.66,4.62-1.47.85-2.66.16-2.66-1.54,0-1.7,1.19-3.77,2.66-4.62,1.47-.85,2.66-.16,2.66,1.54Z"/>
+              <g>
+                <path class="cls-25" d="M24.24,26.85l-6.92-.62s-1.38,4.47-1.51,6.97c-.27,5.31,6.44-1.2,8.43-6.35Z"/>
+                <path class="cls-25" d="M10.4,34.85l6.92-8.61s-2.06-2.03-3.82-2.36c-3.73-.69-5.1,8.12-3.1,10.97Z"/>
+                <path class="cls-25" d="M17.32,17.01v9.23s3.45-2.44,5.33-4.62c4-4.62-1.33-6.92-5.33-4.62Z"/>
+              </g>
+              <path class="cls-19" d="M18.65,25.47c0,.85-.6,1.88-1.33,2.31s-1.33.08-1.33-.77c0-.85.6-1.88,1.33-2.31s1.33-.08,1.33.77Z"/>
+            </g>
+          </g>
+          <polygon class="cls-20" points="20.78 4.24 27.71 8.24 6.93 20.24 0 16.24 20.78 4.24"/>
+          <polygon class="cls-23" points="0 40.24 6.93 44.24 6.93 20.24 0 16.24 0 40.24"/>
+          <path class="cls-19" d="M22.52,7.24c.96.55.96,1.45,0,2s-2.51.55-3.46,0-.96-1.45,0-2c.96-.55,2.51-.55,3.46,0Z"/>
+          <path class="cls-19" d="M17.32,10.24c.96.55.96,1.45,0,2-.96.55-2.51.55-3.46,0-.96-.55-.96-1.45,0-2s2.51-.55,3.46,0Z"/>
+          <g>
+            <path class="cls-19" d="M19.05,1.24c0,1.1-.78,2.45-1.73,3s-1.73.1-1.73-1c0-1.1.78-2.45,1.73-3s1.73-.1,1.73,1Z"/>
+            <path class="cls-19" d="M13.86,4.24c0,1.1-.78,2.45-1.73,3s-1.73.1-1.73-1,.78-2.45,1.73-3c.96-.55,1.73-.1,1.73,1Z"/>
+            <path class="cls-21" d="M12.99,4.74c0,.55-.39,1.22-.87,1.5s-.87.05-.87-.5c0-.55.39-1.22.87-1.5s.87-.05.87.5Z"/>
+            <path class="cls-22" d="M18.19,1.74c0,.55-.39,1.22-.87,1.5s-.87.05-.87-.5.39-1.22.87-1.5.87-.05.87.5Z"/>
+          </g>
+          <path class="cls-3" d="M15.59,11.24v-2.85c0-.71-.38-1.37-1-1.73l-2.46-1.42"/>
+          <path class="cls-4" d="M20.78,8.24v-2.85c0-.71-.38-1.37-1-1.73l-2.46-1.42"/>
+          <path class="cls-21" d="M16.45,10.74c.48.28.48.72,0,1s-1.25.28-1.73,0-.48-.72,0-1,1.25-.28,1.73,0Z"/>
+          <path class="cls-22" d="M21.65,7.74c.48.28.48.72,0,1s-1.25.28-1.73,0-.48-.72,0-1,1.25-.28,1.73,0Z"/>
+        </g>
+        <g>
+          <line class="cls-5" x1="7.79" y1="28.27" x2="26.85" y2="17.27"/>
+          <line class="cls-5" x1="7.79" y1="24.81" x2="26.85" y2="13.81"/>
+          <line class="cls-5" x1="7.79" y1="31.74" x2="26.85" y2="20.74"/>
+          <line class="cls-5" x1="7.79" y1="38.66" x2="26.85" y2="27.66"/>
+          <line class="cls-5" x1="7.79" y1="35.2" x2="26.85" y2="24.2"/>
+        </g>
+      </g>
+    </symbol>
+    <symbol id="New_Symbol_11" data-name="New Symbol 11" viewBox="0 0 27.71 44.24">
+      <use width="27.71" height="44.24" xlink:href="#New_Symbol_10"/>
+    </symbol>
+    <symbol id="New_Symbol_3" data-name="New Symbol 3" viewBox="0 0 27.71 40">
+      <g>
+        <polygon class="cls-13" points="20.78 12 10.39 18 10.39 6 20.78 0 20.78 12"/>
+        <polygon class="cls-1" points="27.71 28 6.93 40 0 36 20.78 24 27.71 28"/>
+        <polygon class="cls-24" points="27.71 4 17.32 10 10.39 6 20.78 0 27.71 4"/>
+        <g>
+          <path class="cls-19" d="M20.78,4c.96.55.96,1.45,0,2s-2.51.55-3.46,0c-.96-.55-.96-1.45,0-2s2.51-.55,3.46,0Z"/>
+          <path class="cls-17" d="M19.92,4.5c.48.28.48.72,0,1s-1.25.28-1.73,0-.48-.72,0-1,1.25-.28,1.73,0Z"/>
+        </g>
+        <polygon class="cls-24" points="27.71 16 17.32 22 17.32 10 27.71 4 27.71 16"/>
+        <path class="cls-20" d="M25.11,11.5c0,1.66-1.16,3.67-2.6,4.5s-2.6.16-2.6-1.5c0-1.66,1.16-3.67,2.6-4.5s2.6-.16,2.6,1.5Z"/>
+        <polygon class="cls-24" points="10.39 6 17.32 10 17.32 22 10.39 18 10.39 6"/>
+        <polygon class="cls-12" points="10.39 6 17.32 10 17.32 22 10.39 18 10.39 6"/>
+      </g>
+    </symbol>
+  </defs>
+  <use width="105.71" height="96" xlink:href="#House_HP"/>
+</svg>

@@ -1,0 +1,340 @@
+import { useRef } from 'react'
+import * as d3 from 'd3'
+import { motion } from 'motion/react'
+import { useDimensions } from '../hooks/use-dimensions'
+import { compute, layoutHomes, type Config, type Group, type Home, type Result, type State } from '../model'
+import { cents, COLORS, dollars, kwh } from '../format'
+
+type Props = {
+  config: Config
+  state: State
+  result: Result
+  before: Result | null // the same moment without mass enrollment, when it has happened
+  width: number
+  height: number
+}
+
+const MARGIN = { top: 8, right: 12, bottom: 6, left: 176 }
+const SPRING = { type: 'spring', stiffness: 140, damping: 22 } as const
+const ICON = { width: 48, height: 44 }
+
+export const ResponsiveHouseholds = (props: Omit<Props, 'width' | 'height'>) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const size = useDimensions(ref)
+  return (
+    <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
+      <Households width={size.width} height={size.height} {...props} />
+    </div>
+  )
+}
+
+const Households = ({ config, state, result, before, width, height }: Props) => {
+  if (width === 0 || height === 0) return null
+
+  const boundsWidth = width - MARGIN.left - MARGIN.right
+  const boundsHeight = height - MARGIN.top - MARGIN.bottom
+  const N = config.homes
+  const homes = layoutHomes(config, state)
+  const hpRateOffered = state.hpRateAt !== null
+
+  const xScale = d3.scaleBand<number>().domain(d3.range(N)).range([0, boundsWidth]).padding(0.24)
+  const band = xScale.bandwidth()
+  const step = xScale.step()
+  const slotX = (slot: number) => xScale(slot) ?? 0
+
+  // Rows, top to bottom: rate membership, homes, kWh, bills.
+  const headerH = 30
+  const iconSize = Math.min(step * 0.98, 68)
+  const homesTop = headerH + 8
+  const kwhTop = homesTop + iconSize + 26
+  const remaining = boundsHeight - kwhTop
+  const kwhH = Math.max(40, remaining * 0.26)
+  const billTop = kwhTop + kwhH + 30
+  const billH = Math.max(60, boundsHeight - billTop)
+
+  const kwhScale = d3.scaleLinear().domain([0, config.kwhAfter]).range([kwhH, 0])
+  const maxBill = Math.max(
+    result.fixedCharge + (1 - config.fixedShare) * config.startRate * config.kwhAfter,
+    result.fairShare,
+  )
+  const billScale = d3.scaleLinear().domain([0, maxBill]).range([billH, 40])
+
+  // Dashed marks: where a bill came from (heat pump homes at the starting rate, or
+  // on the default rate) and where it is headed (fossil homes once everyone on the
+  // default rate has a heat pump).
+  const reference = before ?? result
+  const end = compute(config, { ...state, adopted: N })
+  const destination =
+    end.defaultClass.rate === null ? null : result.fixedCharge + end.defaultClass.rate * config.kwhBefore
+  const ghostFor = (home: Home): number | null => {
+    if (home.group === 'hpDefault') {
+      return hpRateOffered ? null : result.fixedCharge + (1 - config.fixedShare) * config.startRate * config.kwhAfter
+    }
+    if (home.group === 'hpRate') return reference.bills.hpDefault
+    return before ? before.bills.fossil : destination
+  }
+
+  const groups = (['hpDefault', 'fossil', 'hpRate'] as Group[])
+    .map((group) => {
+      const members = homes.filter((h) => h.group === group)
+      if (members.length === 0) return null
+      const slots = members.map((h) => h.slot)
+      const lo = d3.min(slots)!
+      const hi = d3.max(slots)!
+      const bill = result.bills[group]
+      // Sit above the bar, or above the dashed reference when that is too close to clear.
+      const barY = billScale(Math.max(bill, result.fairShare))
+      const ghost = ghostFor(members[0])
+      const ghostY = ghost === null ? barY : billScale(ghost)
+      return {
+        group,
+        center: (slotX(lo) + slotX(hi) + band) / 2,
+        bill,
+        delta: bill - result.fairShare,
+        top: ghostY < barY && barY - ghostY < (Math.abs(bill - result.fairShare) >= 0.5 ? 44 : 28) ? ghostY : barY,
+      }
+    })
+    .filter((g) => g !== null)
+
+  const hpRateCount = result.counts.hpRate
+  const bandX = hpRateCount > 0 ? slotX(N - hpRateCount) - (step - band) / 2 : boundsWidth
+  const defaultRate = result.defaultClass.rate
+  const hpRate = result.hpClass.rate
+
+  return (
+    <svg width={width} height={height} style={{ display: 'block' }}>
+      <g transform={`translate(${MARGIN.left}, ${MARGIN.top})`}>
+        {/* Heat pump rate band */}
+        <motion.rect
+          initial={false}
+          animate={{ x: bandX, width: Math.max(0, boundsWidth - bandX + 6), opacity: hpRateCount > 0 ? 1 : 0 }}
+          transition={SPRING}
+          y={0}
+          height={boundsHeight}
+          rx={6}
+          fill={COLORS.band}
+        />
+
+        {/* Rate membership */}
+        {result.defaultClass.homes > 0 && defaultRate !== null && (
+          <text x={0} y={18} className="rate-label">
+            Default rate <tspan className="rate-value">{cents(defaultRate)}</tspan>
+          </text>
+        )}
+        {hpRateOffered && hpRate !== null && (
+          <text x={boundsWidth} y={18} textAnchor="end" className="rate-label" fill="#0b6082">
+            Heat pump rate <tspan className="rate-value">{cents(hpRate)}</tspan>
+          </text>
+        )}
+
+        {/* Row titles and reference lines */}
+        <RowTitle y={homesTop + iconSize * 0.45} title={`${N} homes`} sub={`each is ${d3.format(',.0f')(config.customers / N)} customers`} />
+        <RowTitle y={kwhTop + kwhH / 2} title="Electricity use" sub="kWh a year" icon="bolt" />
+        <RowTitle y={billTop + (billScale(result.fairShare) + billH) / 2} title="Delivery bill" sub="$ a year" icon="bill" />
+
+        <g transform={`translate(0, ${kwhTop})`}>
+          {[config.kwhBefore, config.kwhAfter].map((v) => (
+            <g key={v} transform={`translate(0, ${kwhScale(v)})`}>
+              <line x2={boundsWidth} stroke={COLORS.rule} strokeDasharray="1 4" />
+              <text x={-10} dy="0.32em" textAnchor="end" className="tick">
+                {kwh(v)}
+              </text>
+            </g>
+          ))}
+          <line y1={kwhH} y2={kwhH} x2={boundsWidth} stroke={COLORS.text} />
+        </g>
+
+        <g transform={`translate(0, ${billTop})`}>
+          <line y1={billH} y2={billH} x2={boundsWidth} stroke={COLORS.text} />
+        </g>
+
+        {/* Homes */}
+        {homes.map((home) => (
+          <HomeColumn
+            key={home.id}
+            home={home}
+            x={slotX(home.slot)}
+            band={band}
+            iconSize={iconSize}
+            homesTop={homesTop}
+            kwhTop={kwhTop}
+            billTop={billTop}
+            kwhScale={kwhScale}
+            billScale={billScale}
+            kwhBefore={config.kwhBefore}
+            kwhAfter={config.kwhAfter}
+            bill={result.bills[home.group]}
+            fairShare={result.fairShare}
+            ghost={ghostFor(home)}
+            marked={home.existing && home.group === 'hpRate'}
+          />
+        ))}
+
+        {/* Fair share line, drawn over the bars */}
+        <g transform={`translate(0, ${billTop + billScale(result.fairShare)})`}>
+          <line x2={boundsWidth} stroke={COLORS.fairShare} strokeWidth={2} strokeDasharray="7 4" />
+          <text x={-10} dy="0.32em" textAnchor="end" className="tick strong">
+            Fair share {dollars(result.fairShare)}
+          </text>
+        </g>
+
+        {/* One bill label per group */}
+        {groups.map((g) => (
+          <motion.g
+            key={g.group}
+            initial={false}
+            animate={{ x: g.center, y: billTop + g.top }}
+            transition={SPRING}
+          >
+            <text textAnchor="middle" y={Math.abs(g.delta) >= 0.5 ? -22 : -8} className="bill-label">
+              {dollars(g.bill)}
+            </text>
+            {Math.abs(g.delta) >= 0.5 && (
+              <text textAnchor="middle" y={-7} className="delta-label" fill={g.delta > 0 ? COLORS.overText : COLORS.deliveryText}>
+                {g.delta > 0 ? `${dollars(g.delta)} over` : `${dollars(-g.delta)} under`}
+              </text>
+            )}
+          </motion.g>
+        ))}
+      </g>
+    </svg>
+  )
+}
+
+const BOLT = 'M10 0 L1 11 H7 L5 20 L15 8 H9 Z'
+
+const RowTitle = ({ y, title, sub, icon }: { y: number; title: string; sub: string; icon?: 'bolt' | 'bill' }) => (
+  <g transform={`translate(${-MARGIN.left + 2}, ${y})`}>
+    {icon === 'bolt' && <path d={BOLT} transform="translate(2, -12)" fill={COLORS.electricity} />}
+    {icon === 'bill' && (
+      <g transform="translate(0, -12)">
+        <rect width={17} height={21} rx={2} fill={COLORS.delivery} />
+        <text x={8.5} y={15} textAnchor="middle" className="bill-glyph">
+          $
+        </text>
+      </g>
+    )}
+    <text className="row-title" x={icon ? 26 : 0} y={-3}>
+      {title}
+    </text>
+    <text className="row-sub" x={icon ? 26 : 0} y={13}>
+      {sub}
+    </text>
+  </g>
+)
+
+// The homes from the heat pump rates deck, without the poles and wires: one with
+// a gas meter, one with a heat pump's outdoor unit. Both are drawn and cross-faded.
+const HomeIcon = ({ heatPump }: { heatPump: boolean }) => (
+  <>
+    <image
+      href={`${import.meta.env.BASE_URL}home-gas.svg`}
+      width={ICON.width}
+      height={ICON.height}
+      style={{ transition: 'opacity 250ms' }}
+      opacity={heatPump ? 0 : 1}
+    />
+    <image
+      href={`${import.meta.env.BASE_URL}home-heat-pump.svg`}
+      width={ICON.width}
+      height={ICON.height}
+      style={{ transition: 'opacity 250ms' }}
+      opacity={heatPump ? 1 : 0}
+    />
+  </>
+)
+
+type ColumnProps = {
+  home: Home
+  x: number
+  band: number
+  iconSize: number
+  homesTop: number
+  kwhTop: number
+  billTop: number
+  kwhScale: d3.ScaleLinear<number, number>
+  billScale: d3.ScaleLinear<number, number>
+  kwhBefore: number
+  kwhAfter: number
+  bill: number
+  fairShare: number
+  ghost: number | null
+  marked: boolean
+}
+
+const HomeColumn = (p: ColumnProps) => {
+  const hasHeatPump = p.home.group !== 'fossil'
+  const zeroKwh = p.kwhScale(0)
+  const baseY = p.kwhScale(p.kwhBefore)
+  const totalY = p.kwhScale(hasHeatPump ? p.kwhAfter : p.kwhBefore)
+  const zeroBill = p.billScale(0)
+  const fairY = p.billScale(p.fairShare)
+  const billY = p.billScale(p.bill)
+  const paidY = Math.max(billY, fairY) // top of the part at or below fair share
+  const scale = p.iconSize / ICON.width
+
+  return (
+    <motion.g initial={false} animate={{ x: p.x }} transition={SPRING}>
+      {/* Home */}
+      <g transform={`translate(${(p.band - p.iconSize) / 2}, ${p.homesTop}) scale(${scale})`}>
+        <HomeIcon heatPump={hasHeatPump} />
+        {p.marked && <rect x={8} y={ICON.height + 4} width={32} height={3} fill={COLORS.midnight} />}
+      </g>
+
+      {/* Electricity use: the same base load for everyone, plus the heat pump's */}
+      <g transform={`translate(0, ${p.kwhTop})`}>
+        <rect y={baseY} width={p.band} height={zeroKwh - baseY} fill={COLORS.electricity} fillOpacity={0.45} />
+        <motion.rect
+          initial={false}
+          animate={{ y: totalY, height: baseY - totalY }}
+          transition={SPRING}
+          width={p.band}
+          fill={COLORS.electricity}
+        />
+      </g>
+
+      {/* Delivery bill against fair share */}
+      <g transform={`translate(0, ${p.billTop})`}>
+        <motion.rect
+          initial={false}
+          animate={{ y: paidY, height: zeroBill - paidY }}
+          transition={SPRING}
+          width={p.band}
+          fill={COLORS.delivery}
+        />
+        <motion.rect
+          initial={false}
+          animate={{ y: Math.min(billY, fairY), height: Math.max(0, fairY - billY) }}
+          transition={SPRING}
+          width={p.band}
+          fill={COLORS.over}
+        />
+        <motion.rect
+          initial={false}
+          animate={{ y: fairY, height: Math.max(0, billY - fairY) }}
+          transition={SPRING}
+          width={p.band}
+          fill={COLORS.delivery}
+          fillOpacity={0.16}
+          stroke={COLORS.delivery}
+          strokeDasharray="3 2"
+          strokeOpacity={billY - fairY > 0.5 ? 1 : 0}
+        />
+        <motion.line
+          initial={false}
+          animate={{
+            y1: p.billScale(p.ghost ?? p.bill),
+            y2: p.billScale(p.ghost ?? p.bill),
+            opacity: p.ghost !== null && Math.abs(p.ghost - p.bill) > 0.5 ? 1 : 0,
+          }}
+          transition={SPRING}
+          x1={-2}
+          x2={p.band + 2}
+          stroke={COLORS.midnight}
+          strokeWidth={2}
+          strokeDasharray="5 3"
+        />
+      </g>
+    </motion.g>
+  )
+}

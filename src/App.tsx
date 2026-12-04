@@ -269,7 +269,7 @@ export default function App() {
             />
           )}
         </div>
-        <Sparkline config={config} state={state} />
+        {config.showSparkline && <Sparkline config={config} state={state} />}
       </section>
 
       <main className="chart">
@@ -363,7 +363,7 @@ const ResetGlyph = () => (
   </svg>
 )
 
-type NumericKey = Exclude<keyof Config, 'showGhosts'>
+type NumericKey = Exclude<keyof Config, 'showGhosts' | 'showSparkline'>
 type Field = { key: NumericKey; label: string; scale: number; min: number; max: number; step: number; slider?: boolean; unit?: string }
 
 const FIELDS: Field[] = [
@@ -398,6 +398,10 @@ const Settings = ({
     <label className="check-field">
       <input type="checkbox" checked={config.showGhosts} onChange={(event) => onChange({ ...config, showGhosts: event.target.checked })} />
       Show earlier bills as dashed lines
+    </label>
+    <label className="check-field">
+      <input type="checkbox" checked={config.showSparkline} onChange={(event) => onChange({ ...config, showSparkline: event.target.checked })} />
+      Show bills across all adoption levels
     </label>
     {FIELDS.map((field) => {
       const value = +((config[field.key] ?? hpFixedShareOf(config)) * field.scale).toFixed(4)

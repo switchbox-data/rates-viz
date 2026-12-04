@@ -11,6 +11,7 @@ export type Config = {
   hpFixedShare: number | null // the same for the heat pump rate; null follows the default rate
   overpaymentRemoved: number // 0..1 share of the overpayment the heat pump rate removes
   showGhosts: boolean // dashed marks for where each bill came from and is headed
+  showSparkline: boolean // the small chart of bills across all adoption levels, beside the rate cards
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -23,6 +24,7 @@ export const DEFAULT_CONFIG: Config = {
   hpFixedShare: null,
   overpaymentRemoved: 1,
   showGhosts: false,
+  showSparkline: false,
 }
 
 export const hpFixedShareOf = (config: Config) => config.hpFixedShare ?? config.fixedShare

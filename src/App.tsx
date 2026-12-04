@@ -340,16 +340,24 @@ export default function App() {
             <input type="checkbox" checked={offered} onChange={toggleHpRate} />
             <span className="track" />
             <span>
-              Offer a heat pump rate
-              {offered && <em> from {percent((state.hpRateAt ?? 0) / N)} adoption</em>}
+              Offer a heat pump rate{' '}
+              {/* Always laid out, so turning the rate on doesn't shift the controls */}
+              <em className="offered-from" style={{ visibility: offered ? 'visible' : 'hidden' }}>
+                from {percent((state.hpRateAt ?? 0) / N)} adoption
+              </em>
             </span>
           </label>
 
-          {canEnroll && (
-            <button className={enrolled ? 'ghost' : 'primary'} onClick={toggleEnroll}>
-              {enrolled ? 'Undo auto-enrollment' : 'Auto-enroll existing heat pump customers'}
-            </button>
-          )}
+          {/* Always laid out and sized to its longer label, so neither appearing nor
+              switching labels moves anything */}
+          <button
+            className={`enroll ${enrolled ? 'ghost' : 'primary'}`}
+            onClick={toggleEnroll}
+            style={{ visibility: canEnroll ? 'visible' : 'hidden' }}
+          >
+            <span style={{ visibility: enrolled ? 'hidden' : 'visible' }}>Auto-enroll existing heat pump customers</span>
+            <span style={{ visibility: enrolled ? 'visible' : 'hidden' }}>Undo auto-enrollment</span>
+          </button>
           <button className="ghost quiet" onClick={reset}>
             Reset
           </button>

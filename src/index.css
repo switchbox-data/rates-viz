@@ -346,7 +346,7 @@ footer {
   font-size: 20px;
   color: black;
   display: inline-block;
-  min-width: 2.6em;
+  min-width: 2.9em; /* fits "100%" */
   text-align: right;
 }
 
@@ -393,6 +393,17 @@ footer {
 .switch em {
   font-style: normal;
   color: var(--muted);
+}
+.switch .offered-from {
+  display: inline-block;
+  min-width: 9.8em; /* fits "from 100% adoption", so the width never changes */
+}
+/* Both labels share one cell: the button is as wide as the longer one */
+button.enroll {
+  display: inline-grid;
+}
+button.enroll > span {
+  grid-area: 1 / 1;
 }
 
 button {

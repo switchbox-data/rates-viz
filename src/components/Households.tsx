@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as d3 from 'd3'
 import { motion } from 'motion/react'
 import { useDimensions } from '../hooks/use-dimensions'
@@ -20,6 +20,21 @@ type Props = {
 const MARGIN = { top: 8, right: 12, bottom: 6, left: 54 }
 const SPRING = { type: 'spring', stiffness: 140, damping: 22 } as const
 const ICON = { width: 48, height: 44 }
+const LABEL_DELAY = 900 // ms of stillness before the direct labels fade back in
+const FAIR_TEXT = '#c99400' // the fair share yellow, darkened to read as text
+
+// Rough width of a label, to check it fits in the gap it points into.
+const textWidth = (text: string, size = 11) => text.length * size * 0.56
+
+// True once `key` has stopped changing for LABEL_DELAY ms. Labels hide while the chart moves.
+const useSettled = (key: string) => {
+  const [settledKey, setSettledKey] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledKey(key), LABEL_DELAY)
+    return () => clearTimeout(timer)
+  }, [key])
+  return settledKey === key
+}
 
 export const ResponsiveHouseholds = (props: Omit<Props, 'width' | 'height'>) => {
   const ref = useRef<HTMLDivElement>(null)
@@ -32,6 +47,7 @@ export const ResponsiveHouseholds = (props: Omit<Props, 'width' | 'height'>) => 
 }
 
 const Households = ({ config, state, result, before, width, height }: Props) => {
+  const settled = useSettled(JSON.stringify([config, state, width, height]))
   if (width === 0 || height === 0) return null
 
   const boundsWidth = width - MARGIN.left - MARGIN.right
@@ -49,7 +65,7 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
   // Rows, top to bottom: customers on each rate (two lines) over the homes, kWh, bills.
   const headerH = 40
   const titleGap = 16 // from a row title's baseline down to its row
-  const rowGap = 30 // from the bottom of one row to the next row's title
+  const rowGap = 36 // from the bottom of one row to the next row's title
   const billTitleGap = 56 // the bill title sits further from the kWh row, closer to its bars
   const labelRoom = 40 // above the tallest bill bar, for its label
   const iconSize = Math.min(step * 0.98, 68, boundsHeight * 0.19) // smaller when the chart is short
@@ -77,6 +93,7 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
   const destination =
     end.defaultClass.rate === null ? null : result.fixedCharge + end.defaultClass.rate * config.kwhBefore
   const ghostFor = (home: Home): number | null => {
+    if (!config.showGhosts) return null
     if (home.group === 'hpDefault') {
       return hpRateOffered ? null : result.fixedCharge + (1 - config.fixedShare) * config.startRate * config.kwhAfter
     }
@@ -86,27 +103,43 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
     return result.counts.hpDefault > 0 ? destination : null
   }
 
-  const groups = (['hpDefault', 'fossil', 'hpRate'] as Group[])
-    .map((group) => {
-      const members = homes.filter((h) => h.group === group)
-      if (members.length === 0) return null
-      const slots = members.map((h) => h.slot)
+  // Where each group's bars run, left to right: heat pump homes on the default rate, fossil, heat pump rate.
+  const spans = Object.fromEntries(
+    (['hpDefault', 'fossil', 'hpRate'] as Group[]).flatMap((group) => {
+      const slots = homes.filter((h) => h.group === group).map((h) => h.slot)
+      if (slots.length === 0) return []
       const lo = d3.min(slots)!
       const hi = d3.max(slots)!
-      const bill = result.bills[group]
-      // Sit above the bar, or above the dashed reference when that is too close to clear.
-      const barY = billScale(Math.max(bill, result.fairShare))
-      const ghost = ghostFor(members[0])
-      const ghostY = ghost === null ? barY : billScale(ghost)
-      return {
-        group,
-        center: (slotX(lo) + slotX(hi) + band) / 2,
-        bill,
-        delta: bill - result.fairShare,
-        top: ghostY < barY && barY - ghostY < (Math.abs(bill - result.fairShare) >= 0.5 ? 44 : 28) ? ghostY : barY,
-      }
-    })
-    .filter((g) => g !== null)
+      return [[group, { group, lo, hi, x0: slotX(lo), x1: slotX(hi) + band }]]
+    }),
+  ) as Partial<Record<Group, Span>>
+
+  const annotations = layoutAnnotations({
+    spans,
+    result,
+    N,
+    slotX,
+    band,
+    boundsWidth,
+    homesY: homesTop + iconSize,
+    kwhTop,
+    kwhBase: kwhTop + kwhScale(config.kwhBefore),
+    kwhTopY: kwhTop + kwhScale(config.kwhAfter),
+    billTop,
+    billScale,
+    labelRoom,
+  })
+
+  // Labels for the bill's parts sit in the left margin like axis labels, against the fossil bar.
+  const fairY = billTop + billScale(result.fairShare)
+  const fixedCharge = result.fixedCharges.fossil
+  const fixedY = billTop + billScale(Math.min(fixedCharge, result.fairShare))
+  const zeroY = billTop + billScale(0)
+  const hasFixed = fixedCharge > 0.5
+  const deliveryLines = hasFixed ? ['Per-kWh', 'charge'] : ['Delivery', 'bill']
+  const deliveryY = Math.max(fairY + 18, (fairY + fixedY) / 2 - 3)
+  const fixedLines = zeroY - fixedY > 26 ? ['Fixed', 'charge'] : ['Fixed']
+  const fixedLabelY = Math.max(deliveryY + 26, (fixedY + zeroY) / 2 - (fixedLines.length - 1) * 5.5)
 
   const hpRateCount = result.counts.hpRate
   const bandX = hpRateCount > 0 ? slotX(N - hpRateCount) - (step - band) / 2 : boundsWidth
@@ -114,13 +147,28 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
   // Auto-enrolled homes sit at the left of the heat pump rate band, on a slightly deeper green.
   const enrolledCount = homes.filter((h) => h.existing && h.group === 'hpRate').length
   const bandW = Math.max(0, boundsWidth - bandX + 6)
+  const hpDefaultCount = result.counts.hpDefault
+  const hpDefaultW =
+    hpDefaultCount === 0 ? 0 : hpDefaultCount >= N ? boundsWidth + 12 : slotX(hpDefaultCount) - (step - band) / 2 + 6
   // When every home on the heat pump rate was auto-enrolled, the deeper green fills the band.
   const allEnrolled = enrolledCount > 0 && enrolledCount === hpRateCount
   const enrolledW = allEnrolled ? bandW : enrolledCount * step
 
   return (
-    <svg width={width} height={height} style={{ display: 'block' }}>
+    <svg width={width} height={height} style={{ display: 'block', overflow: 'visible' }}>
       <g transform={`translate(${MARGIN.left}, ${MARGIN.top})`}>
+        {/* Heat pump homes on the default rate: a wash so faint it mostly registers as grouping.
+            It starts below the rate heading, since that heading covers fossil homes too. */}
+        <motion.rect
+          initial={false}
+          animate={{ width: hpDefaultW, opacity: hpDefaultW > 0 ? 1 : 0 }}
+          transition={SPRING}
+          x={-6}
+          y={homesTop - 8}
+          height={boundsHeight - homesTop + 8}
+          rx={6}
+          fill={COLORS.hpDefaultWash}
+        />
         {/* Heat pump rate band */}
         <motion.rect
           initial={false}
@@ -150,23 +198,39 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
           fill={COLORS.hpEnrolled}
         />
 
+        {/* The auto-enrolled cohort, named on its own deeper green and moving with it */}
+        <motion.text
+          initial={false}
+          animate={{ x: bandX + 10, opacity: enrolledCount > 0 ? 1 : 0 }}
+          transition={SPRING}
+          y={33}
+          className="row-sub"
+        >
+          {customerCount(enrolledCount * perHome)} auto-enrolled
+        </motion.text>
+
         {/* Customers on each rate */}
         {result.defaultClass.homes > 0 && (
           <RateHeading x={0} customers={result.defaultClass.homes * perHome} rate="default rate" perHome={perHome} />
         )}
         {hpRateOffered && hpRateCount > 0 && (
-          <RateHeading x={boundsWidth} anchor="end" customers={hpRateCount * perHome} rate="heat pump rate" />
+          <RateHeading
+            x={boundsWidth}
+            anchor="end"
+            customers={hpRateCount * perHome}
+            rate="heat pump rate"
+          />
         )}
 
         {/* Row titles and reference lines */}
         <RowTitle y={kwhTop - titleGap} title="Electricity use" sub="kWh a year" icon="bolt" />
-        <RowTitle y={billTitleY} title="Delivery bill" sub="$ a year" icon="bill" />
+        <RowTitle y={billTitleY} title="Electric delivery bill" sub="$ a year" icon="bill" />
 
         <g transform={`translate(0, ${kwhTop})`}>
           {[config.kwhBefore, config.kwhAfter].map((v) => (
             <g key={v} transform={`translate(0, ${kwhScale(v)})`}>
               <line x2={boundsWidth} stroke={COLORS.rule} strokeDasharray="1 4" />
-              <text x={-6} dy="0.32em" textAnchor="end" className="tick">
+              <text x={-11} dy="0.32em" textAnchor="end" className="tick">
                 {kwh(v)}
               </text>
             </g>
@@ -200,42 +264,60 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
           />
         ))}
 
-        {/* Fair share line, drawn over the bars */}
-        <g transform={`translate(0, ${billTop + billScale(result.fairShare)})`}>
+        {/* Fair share line, drawn over the bars, labeled in the margin like an axis value */}
+        <g transform={`translate(0, ${fairY})`}>
           <line x2={boundsWidth} stroke={COLORS.fairShare} strokeWidth={2} strokeDasharray="7 4" />
-          <text x={-6} y={-5} textAnchor="end" className="tick strong fair-share">
+          <text x={-11} y={-9} textAnchor="end" className="tick strong fair-share" style={{ fill: FAIR_TEXT }}>
             Fair share
           </text>
-          <text x={-6} y={10} textAnchor="end" className="tick strong fair-share">
+          <text x={-11} dy="0.32em" textAnchor="end" className="tick">
             {dollars(result.fairShare)}
           </text>
         </g>
 
-        {/* One bill label per group */}
-        {groups.map((g) => (
-          <motion.g
-            key={g.group}
-            initial={false}
-            animate={{ x: g.center, y: billTop + g.top }}
-            transition={SPRING}
-          >
-            <text textAnchor="middle" y={Math.abs(g.delta) >= 0.5 ? -22 : -8} className="bill-label">
-              {dollars(g.bill)}
-            </text>
-            {Math.abs(g.delta) >= 0.5 && (
-              <text textAnchor="middle" y={-7} className="delta-label" fill={g.delta > 0 ? COLORS.overText : COLORS.deliveryText}>
-                {g.delta > 0 ? `${dollars(g.delta)} over` : `${dollars(-g.delta)} under`}
-              </text>
-            )}
-          </motion.g>
-        ))}
+        {/* What the bill is made of, pointing into the first bar */}
+        <MarginLabel y={deliveryY} lines={deliveryLines} fill={COLORS.deliveryText} />
+        {hasFixed && <MarginLabel y={fixedLabelY} lines={fixedLines} fill={COLORS.midnight} />}
+
+        {/* Direct labels: hidden while anything moves, fading back in once it settles */}
+        <g
+          className="annotations"
+          style={{ opacity: settled ? 1 : 0, transition: settled ? 'opacity 700ms ease-in' : 'opacity 120ms' }}
+          pointerEvents="none"
+        >
+          {annotations.map((a) => (
+            <g key={a.key}>
+              {a.leader && (
+                <line x1={a.leader[0]} y1={a.leader[1]} x2={a.leader[2]} y2={a.leader[3]} stroke={a.stroke} strokeWidth={1} />
+              )}
+              <Boxed box={a.box}>
+                <text x={a.x} y={a.y} textAnchor={a.anchor} className="annotation" style={{ fill: a.fill }}>
+                  {a.strong && <tspan fontWeight={700}>{a.strong} </tspan>}
+                  {a.text}
+                  {a.trailing && <tspan fontWeight={700} style={{ fill: 'black' }}>{a.trailing}</tspan>}
+                </text>
+              </Boxed>
+              {a.sub && (
+                <text x={a.x} y={a.y + 13} textAnchor={a.anchor} className="annotation-sub">
+                  {a.sub}
+                </text>
+              )}
+            </g>
+          ))}
+        </g>
       </g>
     </svg>
   )
 }
 
 // "590,000 customers on DEFAULT RATE", optionally with how many each home stands for beneath.
-const RateHeading = (p: { x: number; anchor?: 'start' | 'end'; customers: number; rate: string; perHome?: number }) => (
+const RateHeading = (p: {
+  x: number
+  anchor?: 'start' | 'end'
+  customers: number
+  rate: string
+  perHome?: number
+}) => (
   <g transform={`translate(${p.x}, 0)`}>
     <text y={16} textAnchor={p.anchor ?? 'start'} className="row-title">
       {customerCount(p.customers)} customers on <tspan className="rate-name">{p.rate}</tspan>
@@ -251,7 +333,7 @@ const RateHeading = (p: { x: number; anchor?: 'start' | 'end'; customers: number
 const BOLT = 'M10 0 L1 11 H7 L5 20 L15 8 H9 Z'
 
 // A row's title and unit on one line, sitting on baseline y above the row and aligned with its bars.
-const RowTitle = ({ y, title, sub, icon }: { y: number; title: string; sub: string; icon?: 'bolt' | 'bill' }) => (
+const RowTitle = ({ y, title, sub, icon, extra }: { y: number; title: string; sub: string; icon?: 'bolt' | 'bill'; extra?: ReactNode }) => (
   <g transform={`translate(0, ${y})`}>
     {/* The icon hangs in the left margin so the title lines up with the bars */}
     {icon === 'bolt' && <path d={BOLT} transform="translate(-16, -13) scale(0.75)" fill={COLORS.electricity} />}
@@ -268,6 +350,7 @@ const RowTitle = ({ y, title, sub, icon }: { y: number; title: string; sub: stri
       <tspan className="row-sub" dx={8}>
         {sub}
       </tspan>
+      {extra}
     </text>
   </g>
 )
@@ -386,11 +469,276 @@ const HomeColumn = (p: ColumnProps) => {
           transition={SPRING}
           x1={-2}
           x2={p.band + 2}
-          stroke={COLORS.midnight}
-          strokeWidth={2}
-          strokeDasharray="5 3"
+          stroke="#9a9a9a"
+          strokeWidth={0.6}
+          strokeDasharray="3 2"
         />
       </g>
     </motion.g>
+  )
+}
+
+// Up to two short lines in the left margin, right-aligned, with a tick pointing into the first bar.
+const MarginLabel = ({ y, lines, fill }: { y: number; lines: string[]; fill: string }) => (
+  <g transform={`translate(0, ${y})`}>
+    {lines.map((line, i) => (
+      <text key={line} x={-11} y={i * 11} dy="0.32em" textAnchor="end" className="tick strong margin-label" style={{ fill }}>
+        {line}
+      </text>
+    ))}
+    <line x1={-8} x2={4} y1={((lines.length - 1) * 11) / 2} y2={((lines.length - 1) * 11) / 2} stroke={fill} />
+  </g>
+)
+
+type Span = { group: Group; lo: number; hi: number; x0: number; x1: number }
+
+type Annotation = {
+  key: string
+  x: number
+  y: number
+  anchor: 'start' | 'end' | 'middle'
+  text: string
+  sub?: string // a smaller gray line beneath
+  box?: boolean // set in a small copy of the underpayment box
+  strong?: string
+  fill: string
+  stroke: string
+  leader?: [number, number, number, number] // x1, y1, x2, y2
+  trailing?: string // bold, after the text
+}
+
+// Places the direct labels in the empty space the bars leave: above the fossil homes' kWh
+// and above the fair share line. Each label is dropped when its gap is too narrow to hold it.
+const layoutAnnotations = (p: {
+  spans: Partial<Record<Group, Span>>
+  result: Result
+  N: number
+  slotX: (slot: number) => number
+  band: number
+  boundsWidth: number
+  homesY: number
+  kwhTop: number
+  kwhBase: number
+  kwhTopY: number
+  billTop: number
+  billScale: d3.ScaleLinear<number, number>
+  labelRoom: number
+}): Annotation[] => {
+  const out: Annotation[] = []
+  const fairY = p.billTop + p.billScale(p.result.fairShare)
+  const { spans, result, band, boundsWidth } = p
+  const gap = 22 // between neighboring labels
+
+  // Homes: a label under the first heat pump home and the first fossil home. When the
+  // second would crowd the first, it moves along to a later home of its kind on the same
+  // line; only when none has room does it drop to a second line under its first home.
+  const slotsOf = (groups: Group[]) =>
+    groups.flatMap((g) => (spans[g] ? d3.range(spans[g].lo, spans[g].hi + 1) : [])).sort((a, b) => a - b)
+  const homeLabels = [
+    { key: 'homes-hp', slots: slotsOf(['hpDefault', 'hpRate']), text: 'homes with heat pumps', fill: '#7d8a2e' },
+    { key: 'homes-fossil', slots: slotsOf(['fossil']), text: 'homes with fossil heating', fill: '#6b6b6b' },
+  ]
+    .filter((h) => h.slots.length > 0)
+    .sort((a, b) => a.slots[0] - b.slots[0])
+  const place = (slot: number, w: number) => {
+    const cx = p.slotX(slot) + band / 2
+    const fitsRight = cx - 3 + w <= boundsWidth
+    return { cx, fitsRight, left: fitsRight ? cx - 3 : cx + 3 - w }
+  }
+  let homesEnd = -Infinity
+  for (const h of homeLabels) {
+    const w = textWidth(h.text)
+    const clear = h.slots.map((slot) => place(slot, w)).find((at) => at.left >= homesEnd + gap)
+    const at = clear ?? place(h.slots[0], w)
+    const y = p.homesY + 16 + (clear ? 0 : 13)
+    homesEnd = at.left + w
+    out.push({
+      key: h.key,
+      x: at.fitsRight ? at.cx - 3 : at.cx + 3,
+      y,
+      anchor: at.fitsRight ? 'start' : 'end',
+      text: h.text,
+      fill: h.fill,
+      stroke: h.fill,
+      leader: [at.cx, p.homesY + 2, at.cx, y - 10],
+    })
+  }
+
+  // Electricity: the space above the fossil bars, between the heat pump groups on either side.
+  // "added by heat pump" points sideways at the dark yellow; "before heat pump" points down at a
+  // pale fossil bar. Side by side when the gap is wide; stacked, one over the other, when not.
+  const fossil = spans.fossil
+  const electricText = '#b88600'
+  if (fossil) {
+    const lo = fossil.x0
+    const hi = spans.hpRate ? spans.hpRate.x0 : boundsWidth
+    const added = 'added by heat pump'
+    const addedW = textWidth(added)
+    const before = 'before heat pump'
+    const beforeW = textWidth(before)
+    const side = spans.hpDefault && lo + 15 + addedW <= hi ? 'left' : spans.hpRate && hi - 15 - addedW >= lo ? 'right' : null
+    const addedAt = (cy: number): Annotation => {
+      const style = { key: 'kwh-added', y: cy + 4, text: added, fill: electricText, stroke: COLORS.electricity }
+      if (side === 'left') {
+        const x0 = spans.hpDefault!.x1
+        return { ...style, x: x0 + 15, anchor: 'start', leader: [x0 + 3, cy, x0 + 12, cy] }
+      }
+      const x1 = spans.hpRate!.x0
+      return { ...style, x: x1 - 15, anchor: 'end', leader: [x1 - 12, cy, x1 - 3, cy] }
+    }
+    // Points down at the first fossil bar whose label fits between from and to.
+    const beforeAt = (from: number, to: number): Annotation | null => {
+      const slot = d3.range(fossil.lo, fossil.hi + 1).find((s) => p.slotX(s) + band / 2 - 3 >= from)
+      if (slot === undefined) return null
+      const cx = p.slotX(slot) + band / 2
+      if (cx - 3 + beforeW > to) return null
+      const y = p.kwhBase - 12
+      return { key: 'kwh-before', x: cx - 3, y, anchor: 'start', text: before, fill: electricText, stroke: COLORS.electricity, leader: [cx, y + 4, cx, p.kwhBase - 2] }
+    }
+    if (side === null) {
+      const b = beforeAt(lo, hi)
+      if (b) out.push(b)
+    } else {
+      const besideFrom = side === 'left' ? spans.hpDefault!.x1 + 15 + addedW + gap : lo
+      const besideTo = side === 'right' ? spans.hpRate!.x0 - 15 - addedW - gap : hi
+      const beside = beforeAt(besideFrom, besideTo)
+      const tallEnough = p.kwhBase - p.kwhTopY >= 32
+      if (beside || !tallEnough) {
+        out.push(addedAt((p.kwhBase + p.kwhTopY) / 2))
+        if (beside) out.push(beside)
+      } else {
+        out.push(addedAt(p.kwhTopY + 9))
+        const stacked = beforeAt(lo, hi)
+        if (stacked) out.push(stacked)
+      }
+    }
+  }
+
+  // Bills: overpayment beside the coral blocks, underpayment pointing down into the pale boxes.
+  const describe = (delta: number) => ({
+    strong: dollars(Math.abs(delta)),
+    text: delta > 0 ? 'overpayment' : 'underpayment',
+    // Underpayment wears its box (pale fill, dashed blue edge) so it doesn't read as the delivery bill's blue.
+    fill: delta > 0 ? COLORS.overText : COLORS.midnight,
+    stroke: delta > 0 ? COLORS.over : COLORS.delivery,
+    box: delta < 0,
+  })
+  const deltaOf = (g: Group) => result.bills[g] - result.fairShare
+  const labelW = (delta: number) => textWidth(`${dollars(Math.abs(delta))} ${delta > 0 ? 'overpayment' : 'underpayment'}`) + (delta < 0 ? 12 : 4)
+  const wanted = (['hpDefault', 'fossil', 'hpRate'] as Group[]).filter((g) => spans[g] && Math.abs(deltaOf(g)) >= 0.5)
+
+  // With lift, the side labels rise clear of the labels above the fair share line, so the
+  // two no longer need to share one line.
+  const billLabels = (lift: boolean): Annotation[] => {
+    const labels: Annotation[] = []
+    let freeFrom = 0
+    let freeTo = boundsWidth
+    // Side labels share a line with the labels above the fair share line (their text sits 12px
+    // above it), or rise clear of them with lift. The leader runs level into the coral block when
+    // the block reaches that high, and angles down to a thinner block's middle when it doesn't.
+    const sideY = (g: Group) => {
+      const top = p.billTop + p.billScale(result.bills[g])
+      const y = fairY - (lift ? 36 : 16)
+      return { mid: Math.min(fairY - 1, Math.max(top + 1, y)), y }
+    }
+    // Coral blocks on the heat pump groups get a label at their side, in the empty space above fair share.
+    const left = spans.hpDefault
+    if (left && deltaOf('hpDefault') >= 0.5) {
+      const d = deltaOf('hpDefault')
+      const { mid, y } = sideY('hpDefault')
+      const w = labelW(d)
+      if (left.x1 + 15 + w <= boundsWidth) {
+        labels.push({ key: 'bill-hpDefault', x: left.x1 + 15, y: y + 4, anchor: 'start', ...describe(d), leader: [left.x1 + 3, mid, left.x1 + 12, y] })
+        if (!lift) freeFrom = left.x1 + 15 + w + gap
+      }
+    }
+    const right = spans.hpRate
+    if (right && deltaOf('hpRate') >= 0.5) {
+      const d = deltaOf('hpRate')
+      const { mid, y } = sideY('hpRate')
+      const w = labelW(d)
+      if (right.x0 - 15 - w >= (lift ? 0 : freeFrom)) {
+        labels.push({ key: 'bill-hpRate', x: right.x0 - 15, y: y + 4, anchor: 'end', ...describe(d), leader: [right.x0 - 12, y, right.x0 - 3, mid] })
+        if (!lift) freeTo = right.x0 - 15 - w - gap
+      }
+    }
+    // Anything else (the fossil homes, or a heat pump group below fair share): a label above
+    // the fair share line with a leader down into the box.
+    for (const g of ['fossil', 'hpDefault', 'hpRate'] as Group[]) {
+      const span = spans[g]
+      const d = deltaOf(g)
+      if (!span || Math.abs(d) < 0.5 || labels.some((a) => a.key === `bill-${g}`)) continue
+      const billY = p.billTop + p.billScale(result.bills[g])
+      const midY = (billY + fairY) / 2
+      const y = Math.min(billY, fairY) - 12
+      const w = labelW(d)
+      const slot = d3.range(span.lo, span.hi + 1).find((s) => p.slotX(s) + band / 2 - 3 >= freeFrom)
+      if (slot === undefined) continue
+      const cx = p.slotX(slot) + band / 2
+      if (cx - 3 + w > freeTo) continue
+      labels.push({ key: `bill-${g}`, x: cx - 3, y, anchor: 'start', ...describe(d), leader: [cx, y + 4, cx, Math.max(midY, y + 8)] })
+      freeFrom = cx - 3 + w + gap
+    }
+    return labels
+  }
+  const flat = billLabels(false)
+  out.push(...(flat.length < wanted.length ? billLabels(true) : flat))
+
+  // Totals: one per group, in a row above the tallest a bill can be, centered over the group:
+  // "Annual bill: $1,400" with who pays it in gray beneath. Shortened to the amount alone
+  // when the full label would crowd its neighbor.
+  const WHO: Record<Group, string> = {
+    hpDefault: 'heat pump, default rate',
+    fossil: 'fossil heat, default rate',
+    hpRate: 'heat pump, heat pump rate',
+  }
+  let totalsEnd = -Infinity
+  const totalsY = p.billTop + p.labelRoom - 24
+  for (const g of ['hpDefault', 'fossil', 'hpRate'] as Group[]) {
+    const span = spans[g]
+    if (!span) continue
+    const amount = dollars(result.bills[g])
+    const center = (span.x0 + span.x1) / 2
+    for (const [text, sub] of [['Annual bill: ', WHO[g]], ['', undefined]] as const) {
+      const w = Math.max(textWidth(text + amount), sub ? textWidth(sub, 10) : 0)
+      const x = Math.max(w / 2, Math.min(boundsWidth - w / 2, center))
+      if (x - w / 2 < totalsEnd + gap) continue
+      out.push({ key: `total-${g}`, x, y: totalsY, anchor: 'middle', text, trailing: amount, sub, fill: '#4d4d4d', stroke: 'none' })
+      totalsEnd = x + w / 2
+      break
+    }
+  }
+
+  return out
+}
+
+// Draws the underpayment box behind a label: measured after layout, so it fits the text exactly.
+const Boxed = ({ box, children }: { box?: boolean; children: ReactNode }) => {
+  const ref = useRef<SVGGElement>(null)
+  const [bounds, setBounds] = useState<DOMRect | null>(null)
+  useLayoutEffect(() => {
+    if (!box || !ref.current) return
+    const next = ref.current.getBBox()
+    setBounds((prev) =>
+      prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next,
+    )
+  })
+  if (!box) return <>{children}</>
+  return (
+    <>
+      {bounds && (
+        <rect
+          x={bounds.x - 4}
+          y={bounds.y - 1}
+          width={bounds.width + 8}
+          height={bounds.height + 2}
+          fill={COLORS.underBox}
+          stroke={COLORS.delivery}
+          strokeWidth={1}
+          strokeDasharray="3 2"
+        />
+      )}
+      <g ref={ref}>{children}</g>
+    </>
   )
 }

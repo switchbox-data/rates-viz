@@ -218,7 +218,6 @@ export default function App() {
   const scale = config.customers / N
   const revenueReference = result.revenueRequirement * scale
   const kwhReference = N * config.kwhBefore * scale
-  const hasFixed = result.fixedCharges.fossil > 0 || (offered && result.fixedCharges.hpRate > 0)
   const setFixedShare = (fixedShare: number) => setConfig({ ...config, fixedShare })
   const setHpFixedShare = (hpFixedShare: number) => setConfig({ ...config, hpFixedShare })
   const startRate = (1 - config.fixedShare) * config.startRate // per-kWh rate before any adoption
@@ -229,14 +228,6 @@ export default function App() {
       : defaultRate !== null && Math.abs(defaultRate - startRate) > 1e-6
         ? [`started at ${cents(startRate)}`]
         : undefined
-
-  const headed =
-    result.counts.fossil > 0 && result.counts.hpDefault > 0 ? '; fossil bill once everyone has a heat pump' : ''
-  const ghostLegend = enrolled
-    ? 'bill before auto-enrollment'
-    : offered
-      ? `heat pump bill if on the default rate${headed}`
-      : `heat pump bill at the starting ${cents(startRate)}${headed}`
 
   return (
     <div className="page">
@@ -286,38 +277,6 @@ export default function App() {
       </main>
 
       <footer>
-        <div className="legend">
-          <span>
-            <i className="swatch" style={{ background: 'rgba(255, 200, 44, 0.45)' }} /> electricity before heat pump
-          </span>
-          <span>
-            <i className="swatch" style={{ background: '#ffc82c' }} /> added by heat pump
-          </span>
-          {hasFixed && (
-            <span>
-              <i className="swatch" style={{ background: '#023047' }} /> fixed charge
-            </span>
-          )}
-          <span>
-            <i className="swatch" style={{ background: '#5bb4e5' }} /> {hasFixed ? 'delivery charge per kWh' : 'delivery bill'}
-          </span>
-          <span>
-            <i className="swatch" style={{ background: '#f37053' }} /> paid above fair share
-          </span>
-          <span>
-            <i className="swatch under" /> paid below fair share
-          </span>
-          <span className="break" />
-          <span>
-            <i className="dash" /> {ghostLegend}
-          </span>
-          {enrolled && (
-            <span>
-              <i className="swatch enrolled" /> auto-enrolled existing home
-            </span>
-          )}
-        </div>
-
         <div className="controls">
           <button className="icon" onClick={() => setPlaying(!isPlaying)} aria-label={isPlaying ? 'Pause' : 'Play'}>
             {isPlaying ? '❚❚' : '▶'}
@@ -355,12 +314,21 @@ export default function App() {
             onClick={toggleEnroll}
             style={{ visibility: canEnroll ? 'visible' : 'hidden' }}
           >
-            <span style={{ visibility: enrolled ? 'hidden' : 'visible' }}>Auto-enroll existing heat pump customers</span>
+            <span style={{ visibility: enrolled ? 'hidden' : 'visible' }}>Auto-enroll existing HP customers</span>
             <span style={{ visibility: enrolled ? 'visible' : 'hidden' }}>Undo auto-enrollment</span>
           </button>
-          <button className="ghost quiet" onClick={reset}>
-            Reset
-          </button>
+          <span className="quiet-actions">
+            <button
+              className={`quiet-link ${settingsOpen ? 'active' : ''}`}
+              onClick={() => setSettingsOpen((open) => !open)}
+              title="Assumptions (,)"
+            >
+              <SlidersGlyph /> Assumptions
+            </button>
+            <button className="quiet-link" onClick={reset} title="Reset (R)">
+              <ResetGlyph /> Reset
+            </button>
+          </span>
         </div>
       </footer>
 
@@ -369,7 +337,34 @@ export default function App() {
   )
 }
 
-type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number; slider?: boolean; unit?: string }
+// Three sliders, drawn small enough to sit in a line of text.
+const SlidersGlyph = () => (
+  <svg width="12" height="11" viewBox="0 0 12 11" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="1.1" strokeLinecap="round">
+      <line x1="0.5" y1="1.5" x2="11.5" y2="1.5" />
+      <line x1="0.5" y1="5.5" x2="11.5" y2="5.5" />
+      <line x1="0.5" y1="9.5" x2="11.5" y2="9.5" />
+    </g>
+    <g fill="white" stroke="currentColor" strokeWidth="1.1">
+      <circle cx="8" cy="1.5" r="1.4" />
+      <circle cx="3.5" cy="5.5" r="1.4" />
+      <circle cx="7" cy="9.5" r="1.4" />
+    </g>
+  </svg>
+)
+
+// A counterclockwise arrow in the same thin line as the sliders.
+const ResetGlyph = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.2 4.2 A4.3 4.3 0 1 1 1.7 7.2" />
+      <path d="M1.8 1.4 L2.2 4.2 L5 3.8" />
+    </g>
+  </svg>
+)
+
+type NumericKey = Exclude<keyof Config, 'showGhosts'>
+type Field = { key: NumericKey; label: string; scale: number; min: number; max: number; step: number; slider?: boolean; unit?: string }
 
 const FIELDS: Field[] = [
   { key: 'homes', label: 'Homes shown', scale: 1, min: 10, max: 100, step: 10, slider: true, unit: '' },
@@ -400,6 +395,10 @@ const Settings = ({
         Close
       </button>
     </div>
+    <label className="check-field">
+      <input type="checkbox" checked={config.showGhosts} onChange={(event) => onChange({ ...config, showGhosts: event.target.checked })} />
+      Show earlier bills as dashed lines
+    </label>
     {FIELDS.map((field) => {
       const value = +((config[field.key] ?? hpFixedShareOf(config)) * field.scale).toFixed(4)
       const follows = field.key === 'hpFixedShare' && config.hpFixedShare === null

@@ -39,6 +39,8 @@ export const COLORS = {
   hpFixed: '#e1e6c3',
   hpBand: '#f2f4e3',
   hpEnrolled: '#e6ebcb', // behind auto-enrolled homes: a step deeper than the band
+  hpDefaultWash: '#fafaf8', // behind heat pump homes on the default rate: barely there, just enough to group them
+  underBox: '#e5f3fb', // the underpayment box's pale blue, made opaque
   text: '#333333',
   muted: '#8a8b8f',
   rule: '#d8d8d8',

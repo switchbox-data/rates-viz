@@ -270,9 +270,15 @@ header {
   font-weight: 700;
   fill: black;
 }
-.chart .delta-label {
-  font-size: 12px;
-  font-weight: 700;
+.chart .annotation {
+  font-size: 11px;
+}
+.chart .annotation-sub {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.chart .margin-label {
+  font-size: 10px;
 }
 
 /* Footer */
@@ -317,7 +323,8 @@ footer {
 }
 .dash {
   width: 18px;
-  border-top: 2px dashed var(--midnight);
+  border-top: 1px dashed var(--midnight);
+  opacity: 0.6;
   display: inline-block;
 }
 
@@ -340,6 +347,12 @@ footer {
   flex: 1;
   max-width: 420px;
   accent-color: var(--midnight);
+}
+.slider-value {
+  white-space: nowrap; /* the slider gives up width before its label wraps */
+}
+.slider input {
+  min-width: 80px;
 }
 .slider-value strong {
   font-family: var(--data);
@@ -422,6 +435,36 @@ button.ghost {
   background: white;
   color: var(--midnight);
   border: 1px solid var(--midnight);
+}
+/* Assumptions and reset: plain muted text at the end of the controls, darkening on hover */
+.quiet-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 16px;
+}
+button.quiet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  transition: color 150ms;
+}
+button.quiet-link:hover,
+button.quiet-link.active {
+  color: var(--midnight);
+}
+.settings label.check-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.settings .check-field input {
+  accent-color: var(--midnight);
+  margin: 0;
 }
 button.quiet {
   border-color: transparent;

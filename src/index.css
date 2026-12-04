@@ -198,7 +198,15 @@ h1 .hl-hp-rate {
   font-size: 11px;
   fill: var(--muted);
 }
-.rate-bar .bar-share {
+/* Every small label is set like "100% collected per kWh": GT Planar, small and muted
+   unless it is colored to match a mark. Axis numbers stay in the data face. */
+.rate-bar .bar-share,
+.rate-bar .bar-note,
+.rate-bar .bar-unit,
+.chart .annotation,
+.chart .annotation-sub,
+.chart .margin-label,
+.chart .tick.fair-share {
   font-family: var(--heading);
 }
 .rate-bar .empty text {

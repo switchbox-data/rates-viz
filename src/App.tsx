@@ -50,6 +50,20 @@ function headline(config: Config, state: State, r: Result, before: Result | null
   return `Heat pump homes pay ${dollars(over)} more than their fair share. Their kWh lower the rate, so fossil-heated homes pay ${dollars(under)} less than theirs.`
 }
 
+// Color the words that name a part of the chart, matching the marks they refer to.
+function highlight(text: string) {
+  return text.split(/(fair share|overpa\w*|underpa\w*)/i).map((part, i) => {
+    if (i % 2 === 0) return part
+    const word = part.toLowerCase()
+    const className = word === 'fair share' ? 'hl-fair' : word.startsWith('overpa') ? 'hl-over' : 'hl-under'
+    return (
+      <span key={i} className={className}>
+        {part}
+      </span>
+    )
+  })
+}
+
 // Optional starting scene, e.g. ?adopted=8&offered=4&enrolled=1
 function stateFromUrl(): State {
   const params = new URLSearchParams(window.location.search)
@@ -165,7 +179,7 @@ export default function App() {
   return (
     <div className="page">
       <header>
-        <h1>{headline(config, state, result, before)}</h1>
+        <h1>{highlight(headline(config, state, result, before))}</h1>
       </header>
 
       <section className="equations">

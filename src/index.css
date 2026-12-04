@@ -69,13 +69,29 @@ body {
 
 h1 {
   margin: 0;
-  font-size: clamp(20px, 2.1vw, 30px);
+  font-size: clamp(18px, 1.9vw, 27px);
   line-height: 1.25;
   font-weight: 700;
   color: black;
   min-height: 3.75em; /* room for three lines, so the chart never shifts */
   max-width: 34em;
   text-wrap: balance;
+}
+
+/* Headline words that name a chart mark, colored to match it */
+h1 .hl-fair {
+  text-decoration: underline dashed #e9b10f; /* the fair share line */
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+h1 .hl-over {
+  color: #f37053; /* paid above fair share */
+}
+h1 .hl-under {
+  background: rgba(91, 180, 229, 0.16); /* paid below fair share */
+  border: 1px dashed #5bb4e5;
+  border-radius: 3px;
+  padding: 0 0.12em;
 }
 
 /* Equations */

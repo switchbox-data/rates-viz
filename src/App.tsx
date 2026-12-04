@@ -62,7 +62,17 @@ function headline(config: Config, state: State, r: Result, before: Result | null
 
   // Nobody over or under: everyone at 100% on one rate, or every heat pump home on its own rate.
   if (near(over, 0) && (fossil === 0 || near(under, 0))) {
-    if (hpRate > 0 && hpDefault === 0) return [`${share} They are all on the heat pump rate.`, `It is built for their usage, so every home still pays ${fair} a year.`]
+    if (hpRate > 0 && hpDefault === 0) {
+      // Usage up, price down by the same factor. Plain words for the default 2x / 0.5x case.
+      const usage = config.kwhAfter / config.kwhBefore
+      const price = (r.hpClass.rate ?? 0) / (r.defaultClass.rate ?? config.startRate)
+      const ratio = (x: number) => `${+x.toFixed(2)}x`
+      const trade =
+        Math.abs(usage - 2) < 0.01 && Math.abs(price - 0.5) < 0.01
+          ? 'twice the {kwh|usage} but pay half the price'
+          : `${ratio(usage)} the {kwh|usage} but pay ${ratio(price)} the price`
+      return [`${share} They are all on the heat pump rate.`, `They have ${trade}, so every home still pays {bill|${fair}} a year.`]
+    }
     if (hpRate > 0) return [share, `On either rate, every home pays ${fair} a year, the same as before.`]
     const rate = r.defaultClass.rate ?? 0
     return [share, `At ${cents(rate)} per kWh on the default rate, everyone pays ${fair} a year, the same as before.`]

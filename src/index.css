@@ -29,7 +29,7 @@
   --midnight-text: #0b6082;
   --carrot: #fc9706;
   --sky: #68bed8;
-  --band: #e8f5f9;
+  --band: #e4f2fa; /* COLORS.band */
   --over: #b71c1c;
   --under: #ffc729;
   --text: #333333;
@@ -58,10 +58,16 @@ body {
 }
 
 .page {
+  /* The chart's left margin holds only tick labels. The chart is pulled left into the page
+     padding by --chart-pull, and everything above and below is inset so its left edge lines
+     up with the start of the bars. --chart-gutter must match MARGIN.left in Households.tsx. */
+  --chart-gutter: 54px;
+  --chart-pull: 32px;
+  --align: calc(var(--chart-gutter) - var(--chart-pull));
   height: 100%;
   max-width: 1500px;
   margin: 0 auto;
-  padding: 28px 40px 22px;
+  padding: 28px 40px 12px; /* bottom matches the space above the controls */
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -69,29 +75,68 @@ body {
 
 h1 {
   margin: 0;
-  font-size: clamp(18px, 1.9vw, 27px);
+  font-size: clamp(16px, 1.6vw, 23px);
   line-height: 1.25;
   font-weight: 700;
   color: black;
-  min-height: 3.75em; /* room for three lines, so the chart never shifts */
-  max-width: 34em;
-  text-wrap: balance;
+  min-height: 2.5em; /* room for both lines, so the chart never shifts */
+  text-wrap: pretty;
+}
+/* Each line of the headline starts on its own line and may run the full width */
+h1 .headline-line {
+  display: block;
 }
 
-/* Headline words that name a chart mark, colored to match it */
+/* Headline words that name a chart mark, colored to match it. Against the white space
+   around them they read lighter than the marks do, so each is nudged a little stronger. */
 h1 .hl-fair {
+  position: relative; /* paint above the rate bands */
+  z-index: 1;
   text-decoration: underline dashed #e9b10f; /* the fair share line */
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 3px;
   text-underline-offset: 0.2em;
 }
 h1 .hl-over {
-  color: #f37053; /* paid above fair share */
+  color: #d2492a; /* paid above fair share: the coral of the bars, darkened as for the chart's "over" labels */
+}
+h1 .hl-hp {
+  color: #8e9b3c; /* the heat pump houses' pistachio, darkened to read as the same green in text */
+}
+h1 .hl-kwh {
+  color: #e8a900; /* electricity bars, darkened a touch to read as the same yellow as text */
+}
+h1 .hl-bill {
+  color: #3a9bd8; /* delivery bill bars, darkened a touch the same way */
 }
 h1 .hl-under {
-  background: rgba(91, 180, 229, 0.16); /* paid below fair share */
-  border: 1px dashed #5bb4e5;
-  border-radius: 3px;
-  padding: 0 0.12em;
+  /* paid below fair share: the legend swatch's pale blue fill (16% of #5bb4e5 on white,
+     opaque so the outline behind it doesn't show through) with its #5bb4e5 edge, as a text outline */
+  color: #e5f3fb;
+  -webkit-text-stroke: 1.25px #5bb4e5;
+  paint-order: stroke fill;
+}
+
+/* The two rates, set like the names on their bars: small bold caps on a pale band with a
+   colored left edge. Band and edge are drawn at a fixed height rather than as a full-height
+   box, so they stay clear of the dashed fair share underline on the line above. */
+h1 .hl-default-rate,
+h1 .hl-hp-rate {
+  --edge: var(--midnight);
+  font-size: 0.6em;
+  font-weight: 900;
+  color: var(--text); /* the bar names render in the page text color, not midnight */
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 50% / 4px 1.75em no-repeat,
+    linear-gradient(var(--band), var(--band)) 0 50% / 100% 1.75em no-repeat;
+  padding: 0 0.7em 0 0.9em; /* the right side is shorter: letter-spacing already trails the last letter */
+  margin: 0 0.05em 0 0.1em;
+  white-space: nowrap; /* keep the colored edge and the name on one line */
+}
+h1 .hl-hp-rate {
+  --edge: #b8c26f; /* pistachio, like the heat pump rate card */
+  --band: #f2f4e3;
 }
 
 /* Equations */
@@ -136,6 +181,9 @@ h1 .hl-under {
 .rate-bar .bar-denominator {
   font-size: 15px;
 }
+.rate-bar .bar-added {
+  fill: #e8a900; /* added by heat pump: the electricity bars' yellow, as in the headline */
+}
 .rate-bar .bar-operator {
   font-size: 20px;
   fill: var(--muted);
@@ -173,6 +221,15 @@ h1 .hl-under {
   flex: 1;
   min-height: 0;
   position: relative;
+  margin-left: calc(-1 * var(--chart-pull));
+  margin-top: 8px; /* breathing room below the rate cards */
+}
+header,
+.equations {
+  padding-left: var(--align);
+}
+header {
+  margin-bottom: 10px; /* breathing room between the headline and the rate cards */
 }
 .chart text {
   font-family: var(--data);
@@ -189,6 +246,14 @@ h1 .hl-under {
   font-size: 12px;
   fill: var(--muted);
 }
+.chart .rate-name {
+  /* set like the rate names elsewhere: small bold caps */
+  font-weight: 900;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  fill: var(--text);
+}
 .chart .tick {
   font-size: 11px;
   fill: #4d4d4d;
@@ -197,22 +262,8 @@ h1 .hl-under {
   font-weight: 700;
   fill: black;
 }
-.chart .rate-label {
-  font-family: var(--heading);
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.chart .rate-value {
-  font-family: var(--data);
-}
-.chart .rate-fixed {
-  font-family: var(--data);
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-  fill: var(--midnight);
+.chart .tick.fair-share {
+  font-size: 10px; /* narrow enough for the slim left margin */
 }
 .chart .bill-label {
   font-size: 15px;
@@ -236,7 +287,7 @@ footer {
   gap: 6px 22px;
   font-size: 12px;
   color: #4d4d4d;
-  padding-left: 176px;
+  padding-left: var(--align);
 }
 .legend .break {
   flex-basis: 100%;
@@ -257,12 +308,10 @@ footer {
   border: 1px dashed #5bb4e5;
 }
 .swatch.enrolled {
-  height: 3px;
-  width: 16px;
-  background: var(--midnight);
+  background: #e6ebcb; /* COLORS.hpEnrolled */
 }
 .chart .bill-glyph {
-  font-size: 13px;
+  font-size: 10px;
   font-weight: 700;
   fill: white;
 }
@@ -276,7 +325,7 @@ footer {
   display: flex;
   align-items: center;
   gap: 22px;
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 3px solid black;
   font-size: 15px;
 }

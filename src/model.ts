@@ -13,7 +13,7 @@ export type Config = {
 }
 
 export const DEFAULT_CONFIG: Config = {
-  homes: 20,
+  homes: 50, // each home is 2% of adoption; adjustable from 10 to 100
   customers: 1_000_000,
   kwhBefore: 7000,
   kwhAfter: 14000,
@@ -29,6 +29,7 @@ export type State = {
   adopted: number // homes with a heat pump
   hpRateAt: number | null // adoption count when the heat pump rate was first offered
   enrolledExisting: boolean // existing heat pump homes moved onto the heat pump rate
+  enrolledAt?: number | null // adoption count when they were moved; only the headline uses it
 }
 
 export const INITIAL_STATE: State = { adopted: 0, hpRateAt: null, enrolledExisting: false }
@@ -40,6 +41,7 @@ export type RateClass = {
   revenue: number // total collected from the class
   volumetricRevenue: number // revenue less fixed charges
   kwh: number
+  addedKwh: number // the part of kwh that heat pumps add on top of every home's base load
   rate: number | null // $/kWh, null when the class is empty
 }
 
@@ -97,6 +99,7 @@ export function compute(config: Config, state: State): Result {
       revenue: defaultRevenue,
       volumetricRevenue: defaultRevenue - (m + e) * F,
       kwh: defaultKwh,
+      addedKwh: e * (k1 - k0),
       rate: m + e > 0 ? rd : null,
     },
     hpClass: {
@@ -104,6 +107,7 @@ export function compute(config: Config, state: State): Result {
       revenue: h * hpRateBill,
       volumetricRevenue: h * (hpRateBill - Fh),
       kwh: h * k1,
+      addedKwh: h * (k1 - k0),
       rate: (hpRateBill - Fh) / k1,
     },
   }

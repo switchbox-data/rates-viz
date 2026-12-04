@@ -3,59 +3,106 @@ import { ResponsiveHouseholds } from './components/Households'
 import { RateBar } from './components/RateBar'
 import { Sparkline } from './components/Sparkline'
 import { compute, DEFAULT_CONFIG, hpFixedShareOf, INITIAL_STATE, type Config, type Result, type State } from './model'
-import { big, cents, dollars, kwh, percent } from './format'
+import { big, cents, customerCount, dollars, kwh, percent } from './format'
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.5
 
-function headline(config: Config, state: State, r: Result, before: Result | null): string {
+// Two lines. The first always says how far adoption has got, then what that means for heat
+// pump homes; the second follows the consequence through to the default rate and fossil homes.
+function headline(config: Config, state: State, r: Result, before: Result | null): [string, string] {
   const { fossil, hpDefault, hpRate } = r.counts
   const fair = dollars(r.fairShare)
   const adopted = hpDefault + hpRate
   const offered = state.hpRateAt !== null
+  const share =
+    adopted === 0
+      ? 'No homes have {hp|heat pumps}.'
+      : fossil === 0
+        ? 'Every home has a {hp|heat pump}.'
+        : `${percent(adopted / config.homes)} of homes have {hp|heat pumps}.`
 
   if (adopted === 0) {
     return offered
-      ? `A heat pump rate is on offer. Every home still uses ${kwh(config.kwhBefore)} kWh and pays ${fair} a year.`
-      : `No heat pumps yet. Every home uses ${kwh(config.kwhBefore)} kWh and pays ${fair} a year for delivery.`
+      ? [`${share} A heat pump rate is on offer.`, `Every home still uses {kwh|${kwh(config.kwhBefore)} kWh} and pays {bill|${fair}} a year for delivery under the default rate.`]
+      : [share, `Every home uses {kwh|${kwh(config.kwhBefore)} kWh} and pays {bill|${fair}} a year for delivery under the default rate.`]
   }
 
-  if (before && before.counts.hpDefault > 0 && r.defaultClass.rate !== null && before.defaultClass.rate !== null) {
+  // Adoption has moved on since auto-enrollment: everyone with a heat pump is on the heat pump rate.
+  const justEnrolled = state.enrolledAt == null || state.enrolledAt === state.adopted
+  if (before && !justEnrolled && hpDefault === 0 && near(r.bills.hpRate, r.fairShare)) {
+    const who = adopted > r.existing ? 'Both new and existing heat pump homes' : 'Existing heat pump homes'
+    const lead = `${share} ${who} pay their fair share under the heat pump rate.`
+    if (fossil === 0 || r.defaultClass.rate === null) return [lead, 'Nobody is left on the default rate.']
+    const fossilPays = near(r.bills.fossil, r.fairShare) ? `also pay their fair share (${fair})` : `pay ${dollars(r.bills.fossil)}`
+    return [lead, `Fossil-heated homes stay on the default rate at ${cents(r.defaultClass.rate)} per kWh and ${fossilPays}.`]
+  }
+
+  // Just auto-enrolled: compare against the same moment without it.
+  if (before && before.counts.hpDefault > 0 && before.defaultClass.rate !== null) {
     const relief = dollars(before.bills.hpDefault - r.bills.hpRate)
-    if (fossil === 0) return `Existing heat pump homes stop overpaying by ${relief} a year.`
-    return `Existing heat pump homes stop overpaying by ${relief}. Their kWh leave the default rate, so it returns to ${cents(r.defaultClass.rate)} and fossil-heated homes pay ${dollars(r.bills.fossil)} again.`
+    const enrolled = customerCount(r.existing * (config.customers / config.homes))
+    // At full adoption the default rate already charged them their fair share.
+    if (near(before.bills.hpDefault, r.bills.hpRate))
+      return [`${share} ${enrolled} existing heat pump customers are auto-enrolled onto the heat pump rate.`, `They already paid their fair share, so every home still pays ${fair} a year.`]
+    // Kept short enough for one line.
+    const lead = `${share} ${enrolled} existing heat pump customers enroll in heat pump rate, stop overpaying by ${relief}.`
+    if (fossil === 0 || r.defaultClass.rate === null) return [lead, 'Nobody is left on the default rate.']
+    const rise = dollars(r.bills.fossil - before.bills.fossil)
+    const fossilNow = near(r.bills.fossil, r.fairShare) ? 'to pay their fair share again' : `to ${dollars(r.bills.fossil)}`
+    // Tight enough to stay on one line.
+    return [
+      lead,
+      `The {kwh|extra kWh} leave the default rate, back to ${cents(r.defaultClass.rate)}/kWh. Fossil-heat bills go up by ${rise} ${fossilNow}.`,
+    ]
   }
 
   const worst = hpDefault > 0 ? r.bills.hpDefault : r.bills.hpRate
   const over = worst - r.fairShare
   const under = r.fairShare - r.bills.fossil
 
-  if (fossil === 0) {
-    if (near(over, 0)) {
-      const rate = hpDefault > 0 ? r.defaultClass.rate : r.hpClass.rate
-      return `Every home has a heat pump. At ${cents(rate ?? 0)}, everyone pays ${fair} a year, the same as before.`
-    }
-    return `Every home has a heat pump. Homes still on the default rate overpay by ${dollars(over)} a year.`
+  // Nobody over or under: everyone at 100% on one rate, or every heat pump home on its own rate.
+  if (near(over, 0) && (fossil === 0 || near(under, 0))) {
+    if (hpRate > 0 && hpDefault === 0) return [`${share} They are all on the heat pump rate.`, `It is built for their usage, so every home still pays ${fair} a year.`]
+    if (hpRate > 0) return [share, `On either rate, every home pays ${fair} a year, the same as before.`]
+    const rate = r.defaultClass.rate ?? 0
+    return [share, `At ${cents(rate)} per kWh on the default rate, everyone pays ${fair} a year, the same as before.`]
   }
 
-  if (near(over, 0) && near(under, 0)) {
-    return offered
-      ? `Heat pump homes are on a rate built for their usage. Every home still pays ${fair} a year.`
-      : `Every home pays ${fair} a year.`
-  }
-
+  // New adopters on the heat pump rate at fair share; earlier ones still on the default rate.
   if (offered && hpDefault > 0 && hpRate > 0 && near(r.bills.hpRate, r.fairShare)) {
-    return `New heat pump homes pay their fair share. Those already on the default rate still overpay by ${dollars(over)} each, and fossil-heated homes underpay by ${dollars(under)}.`
+    const rest =
+      fossil === 0
+        ? `Those still on the default rate overpay by ${dollars(over)} each.`
+        : `Those still on the default rate overpay by ${dollars(over)} each, and fossil-heated homes underpay by ${dollars(under)}.`
+    return [`${share} New heat pump homes pay their fair share under the heat pump rate.`, rest]
   }
 
-  return `Heat pump homes pay ${dollars(over)} more than their fair share. Their kWh lower the rate, so fossil-heated homes pay ${dollars(under)} less than theirs.`
+  if (fossil === 0) return [`${share} Those on the default rate overpay by ${dollars(over)}.`, 'With no fossil-heated homes left, the overpayment has nowhere to go.']
+  return [
+    `${share} They overpay by ${dollars(over)}.`,
+    `Their {kwh|additional kWh} lower the default rate, so fossil-heated homes underpay by ${dollars(under)}.`,
+  ]
 }
 
 // Color the words that name a part of the chart, matching the marks they refer to.
+// Figures are marked by hand in the text, e.g. {kwh|7,000 kWh}, {bill|$1,050} or {hp|heat pumps}.
+const HIGHLIGHT_CLASS: Record<string, string> = {
+  'fair share': 'hl-fair',
+  'default rate': 'hl-default-rate',
+  'heat pump rate': 'hl-hp-rate',
+}
 function highlight(text: string) {
-  return text.split(/(fair share|overpa\w*|underpa\w*)/i).map((part, i) => {
+  return text.split(/(\{(?:kwh|bill|hp)\|[^}]*\}|fair share|overpa(?:y|ys|ying)\b|underpa(?:y|ys|ying)\b|default rate|heat pump rate)/i).map((part, i) => {
     if (i % 2 === 0) return part
+    const marked = part.match(/^\{(kwh|bill|hp)\|(.*)\}$/)
+    if (marked)
+      return (
+        <span key={i} className={`hl-${marked[1]}`}>
+          {marked[2]}
+        </span>
+      )
     const word = part.toLowerCase()
-    const className = word === 'fair share' ? 'hl-fair' : word.startsWith('overpa') ? 'hl-over' : 'hl-under'
+    const className = HIGHLIGHT_CLASS[word] ?? (word.startsWith('overpa') ? 'hl-over' : 'hl-under')
     return (
       <span key={i} className={className}>
         {part}
@@ -64,7 +111,7 @@ function highlight(text: string) {
   })
 }
 
-// Optional starting scene, e.g. ?adopted=8&offered=4&enrolled=1
+// Optional starting scene in homes, e.g. ?adopted=20&offered=10&enrolled=1
 function stateFromUrl(): State {
   const params = new URLSearchParams(window.location.search)
   const count = (name: string) => {
@@ -77,6 +124,7 @@ function stateFromUrl(): State {
     adopted: count('adopted') ?? 0,
     hpRateAt,
     enrolledExisting: hpRateAt !== null && params.get('enrolled') === '1',
+    enrolledAt: hpRateAt !== null && params.get('enrolled') === '1' ? (count('adopted') ?? 0) : null,
   }
 }
 
@@ -115,7 +163,10 @@ export default function App() {
     setState((s) =>
       s.hpRateAt === null ? { ...s, hpRateAt: s.adopted } : { ...s, hpRateAt: null, enrolledExisting: false },
     )
-  const toggleEnroll = () => setState((s) => (s.hpRateAt === null ? s : { ...s, enrolledExisting: !s.enrolledExisting }))
+  const toggleEnroll = () =>
+    setState((s) =>
+      s.hpRateAt === null ? s : { ...s, enrolledExisting: !s.enrolledExisting, enrolledAt: s.enrolledExisting ? null : s.adopted },
+    )
   const reset = () => {
     setPlaying(false)
     setState(INITIAL_STATE)
@@ -128,7 +179,7 @@ export default function App() {
     if (!isPlaying) return
     const timer = setInterval(() => {
       setState((s) => (s.adopted >= N ? s : { ...s, adopted: s.adopted + 1 }))
-    }, 900)
+    }, Math.max(60, 18000 / N)) // the whole run takes about 18 seconds, however many homes
     return () => clearInterval(timer)
   }, [isPlaying, N])
 
@@ -138,8 +189,9 @@ export default function App() {
       if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const key = event.key.toLowerCase()
-      if (key === 'arrowright') setState((s) => ({ ...s, adopted: Math.min(N, s.adopted + 1) }))
-      else if (key === 'arrowleft') setState((s) => ({ ...s, adopted: Math.max(0, s.adopted - 1) }))
+      const step = event.shiftKey ? Math.max(1, Math.round(N / 10)) : 1 // shift jumps 10%
+      if (key === 'arrowright') setState((s) => ({ ...s, adopted: Math.min(N, s.adopted + step) }))
+      else if (key === 'arrowleft') setState((s) => ({ ...s, adopted: Math.max(0, s.adopted - step) }))
       else if (key === ' ') setPlaying(!isPlaying)
       else if (key === 'h') toggleHpRate()
       else if (key === 'e') toggleEnroll()
@@ -179,7 +231,13 @@ export default function App() {
   return (
     <div className="page">
       <header>
-        <h1>{highlight(headline(config, state, result, before))}</h1>
+        <h1>
+          {headline(config, state, result, before).map((line, i) => (
+            <span key={i} className="headline-line">
+              {highlight(line)}
+            </span>
+          ))}
+        </h1>
       </header>
 
       <section className="equations">
@@ -293,10 +351,10 @@ export default function App() {
   )
 }
 
-type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number; slider?: boolean }
+type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number; slider?: boolean; unit?: string }
 
 const FIELDS: Field[] = [
-  { key: 'homes', label: 'Homes shown', scale: 1, min: 2, max: 40, step: 1 },
+  { key: 'homes', label: 'Homes shown', scale: 1, min: 10, max: 100, step: 10, slider: true, unit: '' },
   { key: 'customers', label: 'Residential customers', scale: 1, min: 1, max: 20000000, step: 50000 },
   { key: 'kwhBefore', label: 'kWh a year before heat pump', scale: 1, min: 1000, max: 30000, step: 500 },
   { key: 'kwhAfter', label: 'kWh a year with heat pump', scale: 1, min: 1000, max: 40000, step: 500 },
@@ -331,7 +389,7 @@ const Settings = ({
         <label key={field.key} className={field.slider ? 'slider-field' : ''}>
           <span>
             {field.label}
-            {field.slider && <strong>{value}%</strong>}
+            {field.slider && <strong>{value}{field.unit ?? '%'}</strong>}
           </span>
           <input
             type={field.slider ? 'range' : 'number'}

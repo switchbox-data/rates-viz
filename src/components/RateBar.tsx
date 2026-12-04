@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react'
+import { useRef, type PointerEvent, type ReactNode } from 'react'
 import { useDimensions } from '../hooks/use-dimensions'
 import type { RateClass } from '../model'
 import { big, cents, COLORS, dollars, kwh, percent } from '../format'
@@ -20,7 +20,7 @@ export const HEIGHT = 80
 const BORDER = 5
 const NAME_X = 16
 const FRACTION_X = 172 // where the per-kWh fraction starts
-const FRACTION_W = 150 // width of a fraction line
+const FRACTION_W = 176 // width of a fraction line, room for base + added kWh
 const STEP = 0.05 // the divider snaps to this
 
 // One rate class's revenue requirement as a bar: the per-kWh share on the left,
@@ -45,6 +45,23 @@ const Bar = ({ width, name, tone, rateClass, fixedCharge, fixedShare, onFixedSha
   const hasFixed = fixedCharge > 0
   const money = (v: number) => (empty ? '–' : `$${big(v * scale, revenueReference)}`)
   const customers = empty ? '–' : `${kwh(rateClass.homes * scale)} customers`
+  // kWh as every home's base load plus what heat pumps add, the added part in the bars' yellow:
+  // "7.00 + 0.14 billion kWh". Both parts share the larger total's unit.
+  const kwhParts = (): ReactNode => {
+    if (empty) return '–'
+    const added = rateClass.addedKwh * scale
+    const total = big(rateClass.kwh * scale, kwhReference)
+    if (added < 0.5) return `${total} kWh`
+    const [base, unit] = splitUnit(big((rateClass.kwh - rateClass.addedKwh) * scale, kwhReference))
+    const [extra] = splitUnit(big(added, kwhReference))
+    return (
+      <>
+        {base}
+        <tspan className="bar-added"> + {extra}</tspan>
+        {unit ? ` ${unit}` : ''} kWh
+      </>
+    )
+  }
   const accent = tone === 'hp' ? COLORS.deliveryText : COLORS.midnight
 
   const svgRef = useRef<SVGSVGElement>(null)
@@ -77,9 +94,9 @@ const Bar = ({ width, name, tone, rateClass, fixedCharge, fixedShare, onFixedSha
   return (
     <svg ref={svgRef} width={width} height={HEIGHT} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} style={{ display: 'block' }}>
       {/* Revenue requirement: per-kWh share, then fixed-charge share */}
-      <rect x={BORDER} width={Math.max(0, splitX - BORDER)} height={HEIGHT} fill={COLORS.band} />
-      <rect x={splitX} width={Math.max(0, width - splitX)} height={HEIGHT} fill="#dbe5ec" />
-      <rect width={BORDER} height={HEIGHT} fill={tone === 'hp' ? COLORS.delivery : COLORS.midnight} />
+      <rect x={BORDER} width={Math.max(0, splitX - BORDER)} height={HEIGHT} fill={tone === 'hp' ? COLORS.hpBand : COLORS.band} />
+      <rect x={splitX} width={Math.max(0, width - splitX)} height={HEIGHT} fill={tone === 'hp' ? COLORS.hpFixed : COLORS.fixedBand} />
+      <rect width={BORDER} height={HEIGHT} fill={tone === 'hp' ? COLORS.hpEdge : COLORS.midnight} />
 
       {/* Name and note */}
       <text x={NAME_X} y={24} className="bar-name" fill={accent}>
@@ -93,7 +110,7 @@ const Bar = ({ width, name, tone, rateClass, fixedCharge, fixedShare, onFixedSha
 
       {/* Per-kWh: revenue ÷ kWh = rate */}
       <g className={empty ? 'empty' : ''}>
-        <Fraction cx={FRACTION_X + FRACTION_W / 2} top={money(rateClass.volumetricRevenue)} bottom={empty ? '–' : `${big(rateClass.kwh * scale, kwhReference)} kWh`} />
+        <Fraction cx={FRACTION_X + FRACTION_W / 2} top={money(rateClass.volumetricRevenue)} bottom={kwhParts()} />
         <text x={volResultX - 16} y={46} className="bar-operator" textAnchor="middle">
           =
         </text>
@@ -138,7 +155,13 @@ const Bar = ({ width, name, tone, rateClass, fixedCharge, fixedShare, onFixedSha
   )
 }
 
-const Fraction = ({ cx, top, bottom }: { cx: number; top: string; bottom: string }) => (
+// "7.00 billion" → ["7.00", "billion"]; plain numbers have no unit.
+const splitUnit = (text: string): [string, string] => {
+  const match = text.match(/^(.*) (billion|million)$/)
+  return match ? [match[1], match[2]] : [text, '']
+}
+
+const Fraction = ({ cx, top, bottom }: { cx: number; top: string; bottom: ReactNode }) => (
   <g>
     <text x={cx} y={30} className="bar-numerator" textAnchor="middle">
       {top}

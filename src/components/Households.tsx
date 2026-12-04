@@ -3,7 +3,7 @@ import * as d3 from 'd3'
 import { motion } from 'motion/react'
 import { useDimensions } from '../hooks/use-dimensions'
 import { compute, layoutHomes, type Config, type Group, type Home, type Result, type State } from '../model'
-import { cents, COLORS, dollars, kwh } from '../format'
+import { COLORS, customerCount, dollars, kwh } from '../format'
 import homeGas from '../../public/home-gas.svg'
 import homeHeatPump from '../../public/home-heat-pump.svg'
 
@@ -16,7 +16,8 @@ type Props = {
   height: number
 }
 
-const MARGIN = { top: 8, right: 12, bottom: 6, left: 176 }
+// The left margin only holds tick values and the fair share label; row titles sit above their rows.
+const MARGIN = { top: 8, right: 12, bottom: 6, left: 54 }
 const SPRING = { type: 'spring', stiffness: 140, damping: 22 } as const
 const ICON = { width: 48, height: 44 }
 
@@ -39,26 +40,34 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
   const homes = layoutHomes(config, state)
   const hpRateOffered = state.hpRateAt !== null
 
-  const xScale = d3.scaleBand<number>().domain(d3.range(N)).range([0, boundsWidth]).padding(0.24)
+  // Narrower gaps when homes are many, so the bars read as bars rather than stripes.
+  const xScale = d3.scaleBand<number>().domain(d3.range(N)).range([0, boundsWidth]).padding(N > 40 ? 0.14 : 0.24)
   const band = xScale.bandwidth()
   const step = xScale.step()
   const slotX = (slot: number) => xScale(slot) ?? 0
 
-  // Rows, top to bottom: rate membership, homes, kWh, bills.
-  const headerH = 30
+  // Rows, top to bottom: customers on each rate (two lines) over the homes, kWh, bills.
+  const headerH = 40
+  const titleGap = 16 // from a row title's baseline down to its row
+  const rowGap = 30 // from the bottom of one row to the next row's title
+  const billTitleGap = 56 // the bill title sits further from the kWh row, closer to its bars
+  const labelRoom = 40 // above the tallest bill bar, for its label
   const iconSize = Math.min(step * 0.98, 68, boundsHeight * 0.19) // smaller when the chart is short
   const homesTop = headerH + 6
-  const kwhTop = homesTop + iconSize + 18
-  const remaining = boundsHeight - kwhTop
-  const kwhH = Math.max(44, Math.min(70, remaining * 0.26))
-  const billTop = kwhTop + kwhH + 26
-  const billH = Math.max(60, boundsHeight - billTop) // the bill row takes whatever is left
+  const kwhTop = homesTop + iconSize + rowGap + 18 + titleGap
+  // kWh and bills share one plot height: the heat pump home's kWh reaches as high as its
+  // bill would at the starting rate, so the two rows read on the same footing.
+  const plotH = Math.max(40, (boundsHeight - kwhTop - billTitleGap - 6 - labelRoom) / 2)
+  const kwhH = plotH
+  const billTitleY = kwhTop + kwhH + billTitleGap
+  const billTop = billTitleY + 6
+  const billH = labelRoom + plotH
 
   const kwhScale = d3.scaleLinear().domain([0, config.kwhAfter]).range([kwhH, 0])
   // The scale tops out at a heat pump bill under an all-volumetric starting rate, so
   // bar heights don't change when revenue moves into the fixed charge.
   const maxBill = Math.max(config.startRate * config.kwhAfter, result.fairShare)
-  const billScale = d3.scaleLinear().domain([0, maxBill]).range([billH, 40])
+  const billScale = d3.scaleLinear().domain([0, maxBill]).range([billH, labelRoom])
 
   // Dashed marks: where a bill came from (heat pump homes at the starting rate, or
   // on the default rate) and where it is headed (fossil homes once everyone on the
@@ -101,8 +110,13 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
 
   const hpRateCount = result.counts.hpRate
   const bandX = hpRateCount > 0 ? slotX(N - hpRateCount) - (step - band) / 2 : boundsWidth
-  const defaultRate = result.defaultClass.rate
-  const hpRate = result.hpClass.rate
+  const perHome = config.customers / N
+  // Auto-enrolled homes sit at the left of the heat pump rate band, on a slightly deeper green.
+  const enrolledCount = homes.filter((h) => h.existing && h.group === 'hpRate').length
+  const bandW = Math.max(0, boundsWidth - bandX + 6)
+  // When every home on the heat pump rate was auto-enrolled, the deeper green fills the band.
+  const allEnrolled = enrolledCount > 0 && enrolledCount === hpRateCount
+  const enrolledW = allEnrolled ? bandW : enrolledCount * step
 
   return (
     <svg width={width} height={height} style={{ display: 'block' }}>
@@ -110,38 +124,49 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
         {/* Heat pump rate band */}
         <motion.rect
           initial={false}
-          animate={{ x: bandX, width: Math.max(0, boundsWidth - bandX + 6), opacity: hpRateCount > 0 ? 1 : 0 }}
+          animate={{ x: bandX, width: bandW, opacity: hpRateCount > 0 ? 1 : 0 }}
           transition={SPRING}
           y={0}
           height={boundsHeight}
           rx={6}
-          fill={COLORS.band}
+          fill={COLORS.hpBand}
+        />
+        {/* Rounded on the left with the band, square where it meets the newer adopters */}
+        <motion.rect
+          initial={false}
+          animate={{ x: bandX, width: allEnrolled ? bandW : Math.min(enrolledW, 12), opacity: enrolledCount > 0 ? 1 : 0 }}
+          transition={SPRING}
+          y={0}
+          height={boundsHeight}
+          rx={6}
+          fill={COLORS.hpEnrolled}
+        />
+        <motion.rect
+          initial={false}
+          animate={{ x: bandX + 6, width: allEnrolled ? 0 : Math.max(0, enrolledW - 6), opacity: enrolledCount > 0 ? 1 : 0 }}
+          transition={SPRING}
+          y={0}
+          height={boundsHeight}
+          fill={COLORS.hpEnrolled}
         />
 
-        {/* Rate membership */}
-        {result.defaultClass.homes > 0 && defaultRate !== null && (
-          <text x={0} y={18} className="rate-label">
-            Default rate <tspan className="rate-value">{cents(defaultRate)}</tspan>
-            {result.fixedCharges.fossil > 0 && <tspan className="rate-fixed"> + {dollars(result.fixedCharges.fossil)} fixed</tspan>}
-          </text>
+        {/* Customers on each rate */}
+        {result.defaultClass.homes > 0 && (
+          <RateHeading x={0} customers={result.defaultClass.homes * perHome} rate="default rate" perHome={perHome} />
         )}
-        {hpRateOffered && hpRate !== null && (
-          <text x={boundsWidth} y={18} textAnchor="end" className="rate-label" fill="#0b6082">
-            Heat pump rate <tspan className="rate-value">{cents(hpRate)}</tspan>
-            {result.fixedCharges.hpRate > 0 && <tspan className="rate-fixed"> + {dollars(result.fixedCharges.hpRate)} fixed</tspan>}
-          </text>
+        {hpRateOffered && hpRateCount > 0 && (
+          <RateHeading x={boundsWidth} anchor="end" customers={hpRateCount * perHome} rate="heat pump rate" />
         )}
 
         {/* Row titles and reference lines */}
-        <RowTitle y={homesTop + iconSize * 0.45} title={`${N} homes`} sub={`each is ${d3.format(',.0f')(config.customers / N)} customers`} />
-        <RowTitle y={kwhTop + kwhH / 2} title="Electricity use" sub="kWh a year" icon="bolt" />
-        <RowTitle y={billTop + (billScale(result.fairShare) + billH) / 2} title="Delivery bill" sub="$ a year" icon="bill" />
+        <RowTitle y={kwhTop - titleGap} title="Electricity use" sub="kWh a year" icon="bolt" />
+        <RowTitle y={billTitleY} title="Delivery bill" sub="$ a year" icon="bill" />
 
         <g transform={`translate(0, ${kwhTop})`}>
           {[config.kwhBefore, config.kwhAfter].map((v) => (
             <g key={v} transform={`translate(0, ${kwhScale(v)})`}>
               <line x2={boundsWidth} stroke={COLORS.rule} strokeDasharray="1 4" />
-              <text x={-10} dy="0.32em" textAnchor="end" className="tick">
+              <text x={-6} dy="0.32em" textAnchor="end" className="tick">
                 {kwh(v)}
               </text>
             </g>
@@ -172,15 +197,17 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
             fixedCharge={result.fixedCharges[home.group]}
             fairShare={result.fairShare}
             ghost={ghostFor(home)}
-            marked={home.existing && home.group === 'hpRate'}
           />
         ))}
 
         {/* Fair share line, drawn over the bars */}
         <g transform={`translate(0, ${billTop + billScale(result.fairShare)})`}>
           <line x2={boundsWidth} stroke={COLORS.fairShare} strokeWidth={2} strokeDasharray="7 4" />
-          <text x={-10} y={-5} textAnchor="end" className="tick strong">
-            Fair share {dollars(result.fairShare)}
+          <text x={-6} y={-5} textAnchor="end" className="tick strong fair-share">
+            Fair share
+          </text>
+          <text x={-6} y={10} textAnchor="end" className="tick strong fair-share">
+            {dollars(result.fairShare)}
           </text>
         </g>
 
@@ -207,24 +234,40 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
   )
 }
 
+// "590,000 customers on DEFAULT RATE", optionally with how many each home stands for beneath.
+const RateHeading = (p: { x: number; anchor?: 'start' | 'end'; customers: number; rate: string; perHome?: number }) => (
+  <g transform={`translate(${p.x}, 0)`}>
+    <text y={16} textAnchor={p.anchor ?? 'start'} className="row-title">
+      {customerCount(p.customers)} customers on <tspan className="rate-name">{p.rate}</tspan>
+    </text>
+    {p.perHome !== undefined && (
+      <text y={33} textAnchor={p.anchor ?? 'start'} className="row-sub">
+        Each home is {customerCount(p.perHome)} customers
+      </text>
+    )}
+  </g>
+)
+
 const BOLT = 'M10 0 L1 11 H7 L5 20 L15 8 H9 Z'
 
+// A row's title and unit on one line, sitting on baseline y above the row and aligned with its bars.
 const RowTitle = ({ y, title, sub, icon }: { y: number; title: string; sub: string; icon?: 'bolt' | 'bill' }) => (
-  <g transform={`translate(${-MARGIN.left + 2}, ${y})`}>
-    {icon === 'bolt' && <path d={BOLT} transform="translate(2, -12)" fill={COLORS.electricity} />}
+  <g transform={`translate(0, ${y})`}>
+    {/* The icon hangs in the left margin so the title lines up with the bars */}
+    {icon === 'bolt' && <path d={BOLT} transform="translate(-16, -13) scale(0.75)" fill={COLORS.electricity} />}
     {icon === 'bill' && (
-      <g transform="translate(0, -12)">
-        <rect width={17} height={21} rx={2} fill={COLORS.delivery} />
-        <text x={8.5} y={15} textAnchor="middle" className="bill-glyph">
+      <g transform="translate(-18, -13)">
+        <rect width={12} height={15} rx={2} fill={COLORS.delivery} />
+        <text x={6} y={11.5} textAnchor="middle" className="bill-glyph">
           $
         </text>
       </g>
     )}
-    <text className="row-title" x={icon ? 26 : 0} y={-3}>
+    <text className="row-title">
       {title}
-    </text>
-    <text className="row-sub" x={icon ? 26 : 0} y={13}>
-      {sub}
+      <tspan className="row-sub" dx={8}>
+        {sub}
+      </tspan>
     </text>
   </g>
 )
@@ -266,7 +309,6 @@ type ColumnProps = {
   fixedCharge: number
   fairShare: number
   ghost: number | null
-  marked: boolean
 }
 
 const HomeColumn = (p: ColumnProps) => {
@@ -286,7 +328,6 @@ const HomeColumn = (p: ColumnProps) => {
       {/* Home */}
       <g transform={`translate(${(p.band - p.iconSize) / 2}, ${p.homesTop}) scale(${scale})`}>
         <HomeIcon heatPump={hasHeatPump} />
-        {p.marked && <rect x={8} y={ICON.height + 4} width={32} height={3} fill={COLORS.midnight} />}
       </g>
 
       {/* Electricity use: the same base load for everyone, plus the heat pump's */}

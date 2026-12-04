@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test'
-import { compute, DEFAULT_CONFIG as C, layoutHomes, type State } from '../src/model'
+import { compute, DEFAULT_CONFIG, layoutHomes, type State } from '../src/model'
+import { customerCount } from '../src/format'
+
+// The arithmetic below is worked out for 20 homes, 5% each; the page shows 50 by default.
+const C = { ...DEFAULT_CONFIG, homes: 20 }
 
 const s = (adopted: number, hpRateAt: number | null = null, enrolledExisting = false): State => ({
   adopted,
@@ -107,4 +111,22 @@ test('heat pump rate can carry its own fixed charge without changing what it col
   expect(own.defaultClass.rate).toBeCloseTo(shared.defaultClass.rate!)
   expect(own.hpClass.revenue).toBeCloseTo(shared.hpClass.revenue)
   expect(own.hpClass.rate! * C.kwhAfter + own.fixedCharges.hpRate).toBeCloseTo(own.bills.hpRate)
+})
+
+test('the page default: 50 homes, so each home is 2% of adoption', () => {
+  expect(DEFAULT_CONFIG.homes).toBe(50)
+  const slots = layoutHomes(DEFAULT_CONFIG, s(20, 10, true)).map((h) => h.slot).sort((a, b) => a - b)
+  expect(slots).toEqual(Array.from({ length: 50 }, (_, i) => i))
+  // Same totals as the 20-home tests at the same share of adoption.
+  expect(compute(DEFAULT_CONFIG, s(25)).defaultClass.rate).toBeCloseTo(0.1)
+  expect(compute(DEFAULT_CONFIG, s(50)).bills.hpDefault).toBeCloseTo(1050)
+})
+
+test('customer counts stay readable when the arithmetic lands just under a round number', () => {
+  expect(customerCount(999_999.9999)).toBe('1 million')
+  expect(customerCount(1_200_000)).toBe('1.2 million')
+  expect(customerCount(959_999.9999)).toBe('960k')
+  expect(customerCount(20_000)).toBe('20k')
+  expect(customerCount(12_500)).toBe('12.5k')
+  expect(customerCount(800)).toBe('800')
 })

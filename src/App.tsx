@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ResponsiveHouseholds } from './components/Households'
-import { RateEquation } from './components/RateEquation'
+import { RateBar } from './components/RateBar'
 import { Sparkline } from './components/Sparkline'
-import { compute, DEFAULT_CONFIG, INITIAL_STATE, type Config, type Result, type State } from './model'
+import { compute, DEFAULT_CONFIG, hpFixedShareOf, INITIAL_STATE, type Config, type Result, type State } from './model'
 import { big, cents, dollars, kwh, percent } from './format'
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.5
@@ -66,8 +66,23 @@ function stateFromUrl(): State {
   }
 }
 
+// Optional assumptions, e.g. ?fixed=25 for a quarter of revenue through the fixed charge
+function configFromUrl(): Config {
+  const params = new URLSearchParams(window.location.search)
+  const share = (name: string) => {
+    const value = Number(params.get(name))
+    return params.has(name) && Number.isFinite(value) && value >= 0 && value <= 100 ? value / 100 : null
+  }
+  return {
+    ...DEFAULT_CONFIG,
+    fixedShare: share('fixed') ?? DEFAULT_CONFIG.fixedShare,
+    hpFixedShare: share('hpfixed'),
+    overpaymentRemoved: share('removed') ?? DEFAULT_CONFIG.overpaymentRemoved,
+  }
+}
+
 export default function App() {
-  const [storedConfig, setConfig] = useState<Config>(DEFAULT_CONFIG)
+  const [storedConfig, setConfig] = useState<Config>(configFromUrl)
   // Fill in any assumption missing from state kept across a hot reload.
   const config: Config = { ...DEFAULT_CONFIG, ...storedConfig }
   const [state, setState] = useState<State>(stateFromUrl)
@@ -127,22 +142,17 @@ export default function App() {
   const scale = config.customers / N
   const revenueReference = result.revenueRequirement * scale
   const kwhReference = N * config.kwhBefore * scale
-  const revenueLabel = config.fixedShare > 0 ? 'to collect per kWh, after fixed charges' : 'revenue requirement'
+  const hasFixed = result.fixedCharges.fossil > 0 || (offered && result.fixedCharges.hpRate > 0)
+  const setFixedShare = (fixedShare: number) => setConfig({ ...config, fixedShare })
+  const setHpFixedShare = (hpFixedShare: number) => setConfig({ ...config, hpFixedShare })
+  const startRate = (1 - config.fixedShare) * config.startRate // per-kWh rate before any adoption
   const defaultRate = result.defaultClass.rate
   const defaultNote =
-    before && before.defaultClass.rate !== null && defaultRate !== null ? (
-      <>
-        before auto-enrollment
-        <br />
-        {big(before.defaultClass.kwh * scale, kwhReference)} kWh at {cents(before.defaultClass.rate)}
-      </>
-    ) : defaultRate !== null && Math.abs(defaultRate - config.startRate) > 1e-6 ? (
-      <>
-        started at
-        <br />
-        {cents(config.startRate)}
-      </>
-    ) : undefined
+    before && before.defaultClass.rate !== null && defaultRate !== null
+      ? ['before auto-enrollment', `${big(before.defaultClass.kwh * scale, kwhReference)} kWh at ${cents(before.defaultClass.rate)}`]
+      : defaultRate !== null && Math.abs(defaultRate - startRate) > 1e-6
+        ? [`started at ${cents(startRate)}`]
+        : undefined
 
   const headed =
     result.counts.fossil > 0 && result.counts.hpDefault > 0 ? '; fossil bill once everyone has a heat pump' : ''
@@ -150,7 +160,7 @@ export default function App() {
     ? 'bill before auto-enrollment'
     : offered
       ? `heat pump bill if on the default rate${headed}`
-      : `heat pump bill at the starting ${cents(config.startRate)}${headed}`
+      : `heat pump bill at the starting ${cents(startRate)}${headed}`
 
   return (
     <div className="page">
@@ -160,22 +170,26 @@ export default function App() {
 
       <section className="equations">
         <div className="equation-stack">
-          <RateEquation
+          <RateBar
             name="Default rate"
             tone="default"
             rateClass={result.defaultClass}
-            revenueLabel={revenueLabel}
+            fixedCharge={result.fixedCharges.fossil}
+            fixedShare={config.fixedShare}
+            onFixedShare={setFixedShare}
             scale={scale}
             revenueReference={revenueReference}
             kwhReference={kwhReference}
             note={defaultNote}
           />
           {offered && (
-            <RateEquation
+            <RateBar
               name="Heat pump rate"
               tone="hp"
               rateClass={result.hpClass}
-              revenueLabel={revenueLabel}
+              fixedCharge={result.fixedCharges.hpRate}
+              fixedShare={hpFixedShareOf(config)}
+              onFixedShare={setHpFixedShare}
               scale={scale}
               revenueReference={revenueReference}
               kwhReference={kwhReference}
@@ -197,8 +211,13 @@ export default function App() {
           <span>
             <i className="swatch" style={{ background: '#ffc82c' }} /> added by heat pump
           </span>
+          {hasFixed && (
+            <span>
+              <i className="swatch" style={{ background: '#023047' }} /> fixed charge
+            </span>
+          )}
           <span>
-            <i className="swatch" style={{ background: '#5bb4e5' }} /> delivery bill
+            <i className="swatch" style={{ background: '#5bb4e5' }} /> {hasFixed ? 'delivery charge per kWh' : 'delivery bill'}
           </span>
           <span>
             <i className="swatch" style={{ background: '#f37053' }} /> paid above fair share
@@ -260,7 +279,7 @@ export default function App() {
   )
 }
 
-type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number }
+type Field = { key: keyof Config; label: string; scale: number; min: number; max: number; step: number; slider?: boolean }
 
 const FIELDS: Field[] = [
   { key: 'homes', label: 'Homes shown', scale: 1, min: 2, max: 40, step: 1 },
@@ -268,8 +287,9 @@ const FIELDS: Field[] = [
   { key: 'kwhBefore', label: 'kWh a year before heat pump', scale: 1, min: 1000, max: 30000, step: 500 },
   { key: 'kwhAfter', label: 'kWh a year with heat pump', scale: 1, min: 1000, max: 40000, step: 500 },
   { key: 'startRate', label: 'Starting delivery rate (¢/kWh)', scale: 100, min: 1, max: 50, step: 0.5 },
-  { key: 'fixedShare', label: 'Revenue collected through fixed charge (%)', scale: 100, min: 0, max: 100, step: 5 },
-  { key: 'overpaymentRemoved', label: 'Overpayment removed by heat pump rate (%)', scale: 100, min: 0, max: 100, step: 5 },
+  { key: 'fixedShare', label: 'Default rate: revenue through the fixed charge', scale: 100, min: 0, max: 100, step: 5, slider: true },
+  { key: 'hpFixedShare', label: 'Heat pump rate: revenue through the fixed charge', scale: 100, min: 0, max: 100, step: 5, slider: true },
+  { key: 'overpaymentRemoved', label: 'Overpayment removed by the heat pump rate', scale: 100, min: 0, max: 100, step: 5, slider: true },
 ]
 
 const Settings = ({
@@ -290,26 +310,38 @@ const Settings = ({
         Close
       </button>
     </div>
-    {FIELDS.map((field) => (
-      <label key={field.key}>
-        <span>{field.label}</span>
-        <input
-          type="number"
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          value={+(config[field.key] * field.scale).toFixed(4)}
-          onChange={(event) => {
-            const raw = Number(event.target.value)
-            if (!Number.isFinite(raw) || raw < field.min || raw > field.max) return
-            const next = { ...config, [field.key]: raw / field.scale }
-            if (next.kwhAfter < next.kwhBefore) return
-            if (field.key === 'homes') onState(INITIAL_STATE)
-            onChange(next)
-          }}
-        />
-      </label>
-    ))}
+    {FIELDS.map((field) => {
+      const value = +((config[field.key] ?? hpFixedShareOf(config)) * field.scale).toFixed(4)
+      const follows = field.key === 'hpFixedShare' && config.hpFixedShare === null
+      return (
+        <label key={field.key} className={field.slider ? 'slider-field' : ''}>
+          <span>
+            {field.label}
+            {field.slider && <strong>{value}%</strong>}
+          </span>
+          <input
+            type={field.slider ? 'range' : 'number'}
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            value={value}
+            onChange={(event) => {
+              const raw = Number(event.target.value)
+              if (!Number.isFinite(raw) || raw < field.min || raw > field.max) return
+              const next = { ...config, [field.key]: raw / field.scale }
+              if (next.kwhAfter < next.kwhBefore) return
+              if (field.key === 'homes') onState(INITIAL_STATE)
+              onChange(next)
+            }}
+          />
+          {field.key === 'hpFixedShare' && (
+            <small>
+              {follows ? 'Follows the default rate.' : <button className="link" onClick={() => onChange({ ...config, hpFixedShare: null })}>Follow the default rate</button>}
+            </small>
+          )}
+        </label>
+      )
+    })}
     <button
       className="ghost"
       onClick={() => {

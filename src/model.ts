@@ -7,7 +7,8 @@ export type Config = {
   kwhBefore: number // annual kWh without a heat pump
   kwhAfter: number // annual kWh with a heat pump
   startRate: number // $/kWh delivery rate before any adoption
-  fixedShare: number // 0..1 share of revenue recovered through a fixed charge
+  fixedShare: number // 0..1 share of a starting bill recovered through the default rate's fixed charge
+  hpFixedShare: number | null // the same for the heat pump rate; null follows the default rate
   overpaymentRemoved: number // 0..1 share of the overpayment the heat pump rate removes
 }
 
@@ -18,8 +19,11 @@ export const DEFAULT_CONFIG: Config = {
   kwhAfter: 14000,
   startRate: 0.15,
   fixedShare: 0,
+  hpFixedShare: null,
   overpaymentRemoved: 1,
 }
+
+export const hpFixedShareOf = (config: Config) => config.hpFixedShare ?? config.fixedShare
 
 export type State = {
   adopted: number // homes with a heat pump
@@ -44,7 +48,8 @@ export type Result = {
   existing: number // homes that adopted before the heat pump rate was offered
   fairShare: number
   revenueRequirement: number
-  fixedCharge: number
+  fixedCharge: number // default rate's fixed charge
+  fixedCharges: Record<Group, number> // fixed charge each group pays
   bills: Record<Group, number>
   defaultClass: RateClass
   hpClass: RateClass
@@ -73,6 +78,8 @@ export function compute(config: Config, state: State): Result {
   const hpDefaultBill = F + rd * k1
   const hpRateBill = B0 + (1 - p) * (hpDefaultBill - B0)
   const fossilBill = F + rd * k0
+  // The heat pump rate's fixed charge splits its bill; it doesn't change what the class collects.
+  const Fh = Math.min(hpFixedShareOf(config) * B0, hpRateBill)
 
   const defaultKwh = m * k0 + e * k1
   const defaultRevenue = m * fossilBill + e * hpDefaultBill
@@ -83,6 +90,7 @@ export function compute(config: Config, state: State): Result {
     fairShare: B0,
     revenueRequirement: RR,
     fixedCharge: F,
+    fixedCharges: { fossil: F, hpDefault: F, hpRate: Fh },
     bills: { fossil: fossilBill, hpDefault: hpDefaultBill, hpRate: hpRateBill },
     defaultClass: {
       homes: m + e,
@@ -94,9 +102,9 @@ export function compute(config: Config, state: State): Result {
     hpClass: {
       homes: h,
       revenue: h * hpRateBill,
-      volumetricRevenue: h * (hpRateBill - F),
+      volumetricRevenue: h * (hpRateBill - Fh),
       kwh: h * k1,
-      rate: (hpRateBill - F) / k1,
+      rate: (hpRateBill - Fh) / k1,
     },
   }
 }

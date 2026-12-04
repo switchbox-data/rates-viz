@@ -44,19 +44,18 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
 
   // Rows, top to bottom: rate membership, homes, kWh, bills.
   const headerH = 30
-  const iconSize = Math.min(step * 0.98, 68)
-  const homesTop = headerH + 8
-  const kwhTop = homesTop + iconSize + 26
+  const iconSize = Math.min(step * 0.98, 68, boundsHeight * 0.19) // smaller when the chart is short
+  const homesTop = headerH + 6
+  const kwhTop = homesTop + iconSize + 18
   const remaining = boundsHeight - kwhTop
-  const kwhH = Math.max(40, remaining * 0.26)
-  const billTop = kwhTop + kwhH + 30
-  const billH = Math.max(60, boundsHeight - billTop)
+  const kwhH = Math.max(44, Math.min(70, remaining * 0.26))
+  const billTop = kwhTop + kwhH + 26
+  const billH = Math.max(60, boundsHeight - billTop) // the bill row takes whatever is left
 
   const kwhScale = d3.scaleLinear().domain([0, config.kwhAfter]).range([kwhH, 0])
-  const maxBill = Math.max(
-    result.fixedCharge + (1 - config.fixedShare) * config.startRate * config.kwhAfter,
-    result.fairShare,
-  )
+  // The scale tops out at a heat pump bill under an all-volumetric starting rate, so
+  // bar heights don't change when revenue moves into the fixed charge.
+  const maxBill = Math.max(config.startRate * config.kwhAfter, result.fairShare)
   const billScale = d3.scaleLinear().domain([0, maxBill]).range([billH, 40])
 
   // Dashed marks: where a bill came from (heat pump homes at the starting rate, or
@@ -121,11 +120,13 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
         {result.defaultClass.homes > 0 && defaultRate !== null && (
           <text x={0} y={18} className="rate-label">
             Default rate <tspan className="rate-value">{cents(defaultRate)}</tspan>
+            {result.fixedCharges.fossil > 0 && <tspan className="rate-fixed"> + {dollars(result.fixedCharges.fossil)} fixed</tspan>}
           </text>
         )}
         {hpRateOffered && hpRate !== null && (
           <text x={boundsWidth} y={18} textAnchor="end" className="rate-label" fill="#0b6082">
             Heat pump rate <tspan className="rate-value">{cents(hpRate)}</tspan>
+            {result.fixedCharges.hpRate > 0 && <tspan className="rate-fixed"> + {dollars(result.fixedCharges.hpRate)} fixed</tspan>}
           </text>
         )}
 
@@ -166,6 +167,7 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
             kwhBefore={config.kwhBefore}
             kwhAfter={config.kwhAfter}
             bill={result.bills[home.group]}
+            fixedCharge={result.fixedCharges[home.group]}
             fairShare={result.fairShare}
             ghost={ghostFor(home)}
             marked={home.existing && home.group === 'hpRate'}
@@ -175,7 +177,7 @@ const Households = ({ config, state, result, before, width, height }: Props) => 
         {/* Fair share line, drawn over the bars */}
         <g transform={`translate(0, ${billTop + billScale(result.fairShare)})`}>
           <line x2={boundsWidth} stroke={COLORS.fairShare} strokeWidth={2} strokeDasharray="7 4" />
-          <text x={-10} dy="0.32em" textAnchor="end" className="tick strong">
+          <text x={-10} y={-5} textAnchor="end" className="tick strong">
             Fair share {dollars(result.fairShare)}
           </text>
         </g>
@@ -259,6 +261,7 @@ type ColumnProps = {
   kwhBefore: number
   kwhAfter: number
   bill: number
+  fixedCharge: number
   fairShare: number
   ghost: number | null
   marked: boolean
@@ -273,6 +276,7 @@ const HomeColumn = (p: ColumnProps) => {
   const fairY = p.billScale(p.fairShare)
   const billY = p.billScale(p.bill)
   const paidY = Math.max(billY, fairY) // top of the part at or below fair share
+  const fixedY = p.billScale(Math.min(p.fixedCharge, p.bill)) // the fixed charge sits at the bottom
   const scale = p.iconSize / ICON.width
 
   return (
@@ -299,10 +303,17 @@ const HomeColumn = (p: ColumnProps) => {
       <g transform={`translate(0, ${p.billTop})`}>
         <motion.rect
           initial={false}
-          animate={{ y: paidY, height: zeroBill - paidY }}
+          animate={{ y: paidY, height: Math.max(0, fixedY - paidY) }}
           transition={SPRING}
           width={p.band}
           fill={COLORS.delivery}
+        />
+        <motion.rect
+          initial={false}
+          animate={{ y: fixedY, height: zeroBill - fixedY }}
+          transition={SPRING}
+          width={p.band}
+          fill={COLORS.midnight}
         />
         <motion.rect
           initial={false}

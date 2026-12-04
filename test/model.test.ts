@@ -96,3 +96,15 @@ test('layout: every slot used once; only mass enrollment moves homes', () => {
   const after = layoutHomes(C, s(8, 4))
   expect(after.map((h) => h.slot)).toEqual(before.map((h) => h.slot))
 })
+
+test('heat pump rate can carry its own fixed charge without changing what it collects', () => {
+  const state: State = { adopted: 8, hpRateAt: 4, enrolledExisting: false }
+  const shared = compute({ ...C, fixedShare: 0.25 }, state)
+  const own = compute({ ...C, fixedShare: 0.25, hpFixedShare: 0.5 }, state)
+  expect(own.fixedCharges.hpRate).toBeCloseTo(525)
+  expect(own.fixedCharges.fossil).toBeCloseTo(262.5)
+  expect(own.bills).toEqual(shared.bills)
+  expect(own.defaultClass.rate).toBeCloseTo(shared.defaultClass.rate!)
+  expect(own.hpClass.revenue).toBeCloseTo(shared.hpClass.revenue)
+  expect(own.hpClass.rate! * C.kwhAfter + own.fixedCharges.hpRate).toBeCloseTo(own.bills.hpRate)
+})

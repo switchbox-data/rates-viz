@@ -4,6 +4,8 @@ import { motion } from 'motion/react'
 import { useDimensions } from '../hooks/use-dimensions'
 import { compute, layoutHomes, type Config, type Group, type Home, type Result, type State } from '../model'
 import { cents, COLORS, dollars, kwh } from '../format'
+import homeGas from '../../public/home-gas.svg'
+import homeHeatPump from '../../public/home-heat-pump.svg'
 
 type Props = {
   config: Config
@@ -232,14 +234,14 @@ const RowTitle = ({ y, title, sub, icon }: { y: number; title: string; sub: stri
 const HomeIcon = ({ heatPump }: { heatPump: boolean }) => (
   <>
     <image
-      href={`${import.meta.env.BASE_URL}home-gas.svg`}
+      href={homeGas}
       width={ICON.width}
       height={ICON.height}
       style={{ transition: 'opacity 250ms' }}
       opacity={heatPump ? 0 : 1}
     />
     <image
-      href={`${import.meta.env.BASE_URL}home-heat-pump.svg`}
+      href={homeHeatPump}
       width={ICON.width}
       height={ICON.height}
       style={{ transition: 'opacity 250ms' }}
